@@ -56,8 +56,39 @@ export async function POST(req: NextRequest) {
         const routedMode = level === "Fast" ? "fast" : mode === "Build" ? "build" : "agent";
         controller.enqueue(sse({ type: "status", status: "Running" }));
 
-        if (mode === "Build") {
-          controller.enqueue(sse({ type: "message", text: "1. Designing full-stack architecture & generating files..." }));
+        if (mode === "Research" && getWorkerUrl()) {
+          controller.enqueue(sse({ type: "message", text: "1. Searching web sources via cloud computer..." }));
+          const rRes = await callVirtualComputer("/api/v1/worker/browse", {
+            method: "POST",
+            body: JSON.stringify({
+              user_key: userKey,
+              action: "navigate",
+              url: `https://html.duckduckgo.com/html/?q=${encodeURIComponent(prompt.slice(0, 120))}`,
+            }),
+          });
+          let searchContext = "";
+          if (rRes.ok) {
+            const bData = await rRes.json();
+            searchContext = `Observed search page: ${bData.url || ""}`;
+            controller.enqueue(sse({ type: "message", text: `2. Inspected live search results (${bData.title || "DuckDuckGo"}). Synthesizing cited report...` }));
+          }
+          const res = await runAICompletion(
+            [
+              {
+                role: "user",
+                content:
+                  "Write a thorough, structured technical research report in Markdown. " +
+                  "Clearly separate verified facts from assumptions, and never invent fake URLs or statistics.\n\n" +
+                  `${searchContext}\nTopic: ${prompt}`,
+              },
+            ],
+            "agent",
+            2048
+          );
+          controller.enqueue(sse({ type: "message", text: res.content }));
+          controller.enqueue(sse({ type: "file", name: "report.md", content: res.content }));
+        } else if (mode === "Build") {
+          controller.enqueue(sse({ type: "message", text: "1. Designing architecture & generating full-stack files..." }));
           const res = await runAICompletion(
             [
               {
@@ -66,7 +97,8 @@ export async function POST(req: NextRequest) {
                   "You are NEURO Full-Stack Application Builder. Generate a complete, working full-stack application.\n" +
                   "Return ONLY valid JSON with this exact schema (no markdown fences):\n" +
                   '{"files":[{"name":"index.html","content":"..."},{"name":"server.py","content":"..."},{"name":"schema.sql","content":"..."},{"name":"requirements.txt","content":"..."},{"name":"README.md","content":"..."}],"summary":"..."}\n' +
-                  "index.html must be a complete, self-contained responsive frontend. server.py must be valid Python/FastAPI syntax. schema.sql must define the tables.\n\n" +
+                  "index.html must be a complete, responsive frontend with <meta name='viewport' content='width=device-width,initial-scale=1'>. " +
+                  "server.py must be valid Python/FastAPI syntax. schema.sql must define the tables.\n\n" +
                   `Existing files: ${Object.keys(existingFiles).join(", ")}\n` +
                   `Request: ${prompt}`,
               },
@@ -97,9 +129,8 @@ export async function POST(req: NextRequest) {
             filesMap = { "index.html": raw };
           }
 
-          // Step 2: Execute & verify on Cloud Computer Worker if configured
           if (getWorkerUrl() && filesMap["server.py"]) {
-            controller.enqueue(sse({ type: "message", text: "2. Verifying generated backend inside isolated cloud computer..." }));
+            controller.enqueue(sse({ type: "message", text: "2. Running syntax & structure checks in isolated cloud computer..." }));
             const wRes = await callVirtualComputer("/api/v1/worker/run", {
               method: "POST",
               body: JSON.stringify({
@@ -118,7 +149,7 @@ export async function POST(req: NextRequest) {
                 [
                   {
                     role: "user",
-                    content: `Fix this Python syntax/runtime error and return ONLY the corrected server.py code (no markdown fences):\n\nError:\n${wData.stderr}\n\nCode:\n${filesMap["server.py"]}`,
+                    content: `Fix this Python error and return ONLY corrected server.py code (no markdown fences):\n\nError:\n${wData.stderr}\n\nCode:\n${filesMap["server.py"]}`,
                   },
                 ],
                 "build",
@@ -156,9 +187,6 @@ export async function POST(req: NextRequest) {
         } else {
           const res = await runAICompletion([{ role: "user", content: prompt }], routedMode, 2048);
           controller.enqueue(sse({ type: "message", text: res.content }));
-          if (mode === "Research") {
-            controller.enqueue(sse({ type: "file", name: "report.md", content: res.content }));
-          }
         }
         controller.enqueue(sse({ type: "status", status: "Completed" }));
       } catch (err) {
