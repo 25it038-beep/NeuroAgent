@@ -514,3 +514,28 @@ async def v1_worker_browse(body: StatelessBrowseReq) -> dict[str, Any]:
     if not body.session_id:
         return await create_browser_session(uid, body.url or "https://example.com")
     return await perform_browser_action(uid, body.session_id, body.action, url=body.url, x=body.x, y=body.y, text=body.text, delta_y=body.delta_y)
+
+from fastapi import File, UploadFile
+import io, zipfile
+
+@v1_router.post("/projects/{project_id}/upload-zip")
+async def v1_upload_zip(project_id: str, file: UploadFile = File(...), user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    with db_session() as conn:
+        proj = conn.execute("SELECT id FROM projects WHERE id = ? AND owner_id = ?", (project_id, user["id"])).fetchone()
+    if not proj:
+        raise HTTPException(status_code=404, detail="Project not found")
+    raw = await file.read()
+    if len(raw) > 20 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="ZIP exceeds 20 MB limit")
+    extracted = []
+    with zipfile.ZipFile(io.BytesIO(raw), "r") as zf:
+        for info in zf.infolist():
+            if info.is_dir():
+                continue
+            rel = info.filename.lstrip("/")
+            if ".." in rel.split("/") or rel.startswith(".env"):
+                continue
+            content = zf.read(info.filename).decode("utf-8", errors="replace")
+            tool_write_file(user["id"], project_id, rel, content)
+            extracted.append(rel)
+    return {"extracted": extracted, "count": len(extracted)}
