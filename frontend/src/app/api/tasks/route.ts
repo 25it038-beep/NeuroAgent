@@ -37,13 +37,11 @@ export async function POST(req: NextRequest) {
         if (!isAIConfigured()) {
           controller.enqueue(sse({ type: "status", status: "Failed" }));
           controller.enqueue(sse({ type: "message", text: "AI provider key is not configured on Vercel." }));
-          controller.close();
           return;
         }
         if (!prompt) {
           controller.enqueue(sse({ type: "status", status: "Failed" }));
           controller.enqueue(sse({ type: "message", text: "Task prompt is empty." }));
-          controller.close();
           return;
         }
 
@@ -90,7 +88,7 @@ export async function POST(req: NextRequest) {
         controller.enqueue(sse({ type: "status", status: "Failed" }));
         controller.enqueue(sse({ type: "message", text: `Execution error: ${msg}` }));
       } finally {
-        controller.close();
+        try { controller.close(); } catch {}
       }
     },
   });

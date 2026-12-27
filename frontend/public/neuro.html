@@ -201,16 +201,36 @@ const KITS={
 };
 const useKit=name=>{const p={id:Date.now(),name,at:Date.now(),status:'Draft',mode:'Build',level:'Balanced',log:[{who:'n',text:'Created from the '+name+' template. Edit it in the Code tab.'}],files:{'index.html':KITS[name]}};projects.unshift(p);persist();open(p);toast('Project created')};
 
-function account(kind){
-  const email=el('input',{type:'email',placeholder:'Email',ariaLabel:'Email',autocomplete:'email'}),pass=el('input',{type:'password',placeholder:'Password, 8 characters or more',ariaLabel:'Password'}),note=el('p');
-  const submit=async()=>{
-    if(!email.checkValidity()||!email.value||pass.value.length<8)return note.textContent='Enter a valid email and a password of 8 or more characters.';
-    if(!api)return note.textContent='Accounts need the NEURO server. Add its address in Settings.';
-    if(!api.startsWith('https://')&&!api.startsWith('http://localhost'))return note.textContent='Use an https server address to send a password.';
-    try{const r=await fetch(api+'/auth/'+kind,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({email:email.value,password:pass.value})});
-      if(!r.ok)throw 0;dlg.close();toast(kind==='register'?'Check your email to verify your account':'Signed in')}
-    catch{note.textContent='That did not work. Check your details and try again.'}};
-  modal(el('h2',{textContent:kind==='register'?'Create account':'Sign in'}),email,pass,btn(kind==='register'?'Create account':'Sign in',submit,'go'),note);
+let authUser=null;
+async function checkSession(){
+  try{
+    const r=await fetch((api||'/api')+'/auth/session',{credentials:'include'});
+    if(r.ok){const d=await r.json();if(d.authenticated)authUser=d.user;}
+  }catch{}
+}
+checkSession().then(()=>{if(authUser)toast('Signed in as '+authUser.name)});
+
+function account(){
+  if(authUser){
+    modal(
+      el('h2',{textContent:'Account'}),
+      el('p',{textContent:authUser.name+' ('+authUser.email+') via '+authUser.provider}),
+      btn('Sign out',async()=>{
+        await fetch((api||'/api')+'/auth/logout',{method:'POST',credentials:'include'});
+        authUser=null;dlg.close();go('Overview');toast('Signed out');
+      },'go')
+    );
+    return;
+  }
+  const base=api||'/api';
+  modal(
+    el('h2',{textContent:'Sign in to NEURO'}),
+    el('p',{textContent:'Authenticate securely with Google or GitHub (HTTP-only session cookie).'}),
+    el('div',{className:'row'},
+      btn('Continue with Google',()=>{location.href=base+'/auth/google'},'go'),
+      btn('Continue with GitHub',()=>{location.href=base+'/auth/github'})
+    )
+  );
 }
 
 const cols=rows=>el('div',{className:'grid'},...rows.map(([h,t,extra,cls])=>el('div',{className:cls||''},el('h3',{textContent:h}),el('p',{textContent:t}),...(extra?[extra]:[]))));
@@ -246,7 +266,7 @@ PAGES.splice(5,0,'Plans');
 const base=go;
 go=function(page){
   base(page);const box=$('#main .page');
-  $('#nav').append(btn('Search (Ctrl K)',palette),btn('Sign in',()=>account('login')),btn('Product page',()=>go('Welcome')));
+  $('#nav').append(btn('Search (Ctrl K)',palette),btn(authUser?authUser.name:'Sign in',()=>account()),btn('Product page',()=>go('Welcome')));
   if(page==='Welcome'){box.replaceChildren();landing(box)}
   if(page==='Plans'){box.replaceChildren();plans(box)}
   if(page==='Templates'){box.replaceChildren(el('h2',{textContent:'Templates'}),...Object.keys(KITS).map(n=>item(n,'Working starter you can edit',btn('Use template',()=>useKit(n)))))}
