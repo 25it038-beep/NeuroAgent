@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NEURO by HS AI Solutions</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#121117;--panel:#19181f;--line:#2e2b37;--text:#ece9e4;--mute:#9d99a6;--gold:#d8c29a;--violet:#9c8cc4}
+[data-theme=light]{--bg:#f4f3f6;--panel:#fff;--line:#dcd9e2;--text:#1d1b23;--mute:#66626f;--gold:#7d632f;--violet:#62509a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.6 Manrope,system-ui,sans-serif;display:flex;height:100vh}
+button,input,textarea,select{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:8px;padding:7px 12px}
+button{cursor:pointer;transition:border-color .2s,background .2s}button:hover{border-color:var(--gold)}
+:focus-visible{outline:2px solid var(--violet);outline-offset:2px}
+select option{background:var(--panel)}
+nav{width:200px;border-right:1px solid var(--line);padding:20px 12px;display:flex;flex-direction:column;gap:2px}
+nav b{letter-spacing:.3em;font-weight:300;font-size:20px;padding:0 10px}
+nav small{color:var(--mute);padding:0 10px 20px}
+nav button{border-color:transparent;text-align:left;color:var(--mute)}
+nav button.on{color:var(--text);background:var(--panel)}
+main{flex:1;overflow:auto;min-width:0}
+.page{max-width:760px;margin:auto;padding:40px 20px}
+.home{padding-top:12vh;text-align:center}
+h1{font-weight:300;font-size:clamp(30px,5vw,50px);letter-spacing:-.02em;margin:0}
+h2{font-weight:300;font-size:26px}
+p,.mute{color:var(--mute)}
+.composer{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px;text-align:left;margin:30px 0 14px;box-shadow:0 20px 50px #0003}
+.composer:focus-within{border-color:var(--gold)}
+textarea{width:100%;border:0;resize:vertical;outline:0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.on[data-mode]{border-color:var(--violet);color:var(--violet)}
+.go{margin-left:auto;background:var(--gold);border-color:var(--gold);color:var(--bg);font-weight:600}
+.item{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:12px 0;text-align:left}
+.work{display:flex;height:100%}
+.chat{width:38%;min-width:240px;max-width:70%;resize:horizontal;overflow:auto;display:flex;flex-direction:column;padding:16px;border-right:1px solid var(--line)}
+#log{flex:1;overflow:auto}
+.msg{margin:0 0 14px;white-space:pre-wrap}.msg.u{background:var(--panel);border-radius:12px;padding:10px 14px}
+.env{flex:1;display:flex;flex-direction:column;min-width:0}
+.tabs{display:flex;gap:4px;padding:8px;border-bottom:1px solid var(--line);overflow:auto}
+.tabs button{border-color:transparent}.tabs .on{border-bottom-color:var(--gold)}
+.view{flex:1;overflow:auto;padding:14px}
+.view textarea{height:100%;resize:none;font:13px/1.6 ui-monospace,monospace}
+iframe{width:100%;height:100%;border:0;background:#fff;border-radius:8px}
+.collapsed .chat{display:none}
+@media(max-width:720px){body{flex-direction:column}nav{width:auto;flex-direction:row;overflow:auto;padding:8px;border:0;border-bottom:1px solid var(--line);flex:none}nav small{display:none}nav button{white-space:nowrap}main{min-height:0}.work{flex-direction:column}.chat{width:auto;max-width:none;height:50%;resize:none;border:0}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:28px;margin:36px 0;text-align:left}
+.grid>div{border-top:1px solid var(--line);padding-top:14px}
+.grid h3{font-weight:600;margin:0}
+.grid .pick{border-top:2px solid var(--gold)}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;width:min(440px,92vw)}
+dialog::backdrop{background:#0008}
+dialog input{width:100%;margin-bottom:8px}
+dialog .item{cursor:pointer}
+#toast{position:fixed;right:16px;bottom:16px;background:var(--panel);border:1px solid var(--gold);border-radius:10px;padding:10px 16px}
+#toast:empty{display:none}
+</style>
+</head>
+<body>
+<nav id="nav"></nav>
+<main id="main"></main>
+<script>
+const $=s=>document.querySelector(s);
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+let projects=load('neuro-projects',[]),api=load('neuro-api','')||(location.origin+'/api'),files=[],current=null,mode='Plan first',tab='Preview';
+document.documentElement.dataset.theme=load('neuro-theme','dark');
+const persist=()=>save('neuro-projects',projects);
+const PAGES=['Overview','Projects','Activity','Assets & Files','Templates','Integrations','Settings','Help & Support'];
+const IDEAS=['Build a complete SaaS application','Create a professional portfolio website','Research a topic and prepare a detailed report','Analyze a repository and fix its issues','Create a business automation workflow'];
+const btn=(text,fn,cls='')=>el('button',{type:'button',textContent:text,onclick:fn,className:cls});
+const item=(name,sub,...actions)=>el('div',{className:'item'},el('div',{},el('div',{textContent:name}),el('small',{className:'mute',textContent:sub})),el('div',{className:'row'},...actions));
+const download=(name,blob)=>{const a=el('a',{href:URL.createObjectURL(blob),download:name});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+
+function go(page){
+  $('#nav').replaceChildren(el('b',{textContent:'NEURO'}),el('small',{textContent:'HS AI Solutions'}),...PAGES.map(p=>btn(p,()=>go(p),p===page?'on':'')));
+  const box=el('div',{className:'page'});$('#main').replaceChildren(box);
+  if(page==='Overview')return home(box);
+  box.append(el('h2',{textContent:page}));
+  const empty=t=>box.append(el('p',{textContent:t}));
+  if(page==='Projects'){
+    const q=el('input',{placeholder:'Search projects',ariaLabel:'Search projects'}),list=el('div');
+    const draw=()=>{const found=projects.filter(p=>p.name.toLowerCase().includes(q.value.toLowerCase()));
+      list.replaceChildren(...found.map(p=>item(p.name,`${p.archived?'Archived':p.status}, updated ${new Date(p.at).toLocaleString()}`,
+        btn('Open',()=>open(p)),
+        btn('Rename',()=>{const i=el('input',{value:p.name,ariaLabel:'Project name'});const row=el('div',{className:'row'},i,btn('Save name',()=>{p.name=i.value.trim()||p.name;persist();draw()}));list.prepend(row);i.focus()}),
+        btn('Duplicate',()=>{projects.unshift({...structuredClone(p),id:Date.now(),name:p.name+' copy'});persist();draw()}),
+        btn(p.archived?'Restore':'Archive',()=>{p.archived=!p.archived;persist();draw()}))));
+      if(!found.length)list.append(el('p',{textContent:'No projects found. Start a task from Overview.'}))};
+    q.oninput=draw;box.append(q,list);draw();
+  }else if(page==='Activity'){
+    const all=projects.flatMap(p=>p.log.map(m=>[p.name,m.text]));
+    all.length?all.forEach(([n,t])=>box.append(item(t,n))):empty('No activity yet.');
+  }else if(page==='Assets & Files'){
+    files.length?files.forEach(f=>box.append(item(f.name,Math.ceil(f.size/1024)+' KB',btn('Download',()=>download(f.name,f))))):empty('Attach a file from Overview and it appears here. Files last until you close this page.');
+    empty('Cloud storage is not connected.');
+  }else if(page==='Templates'){
+    IDEAS.forEach(t=>box.append(item(t,'Starting prompt',btn('Use template',()=>{go('Overview');$('#task').value=t}))));
+  }else if(page==='Integrations'){
+    ['GitHub','Deployment','Cloud storage','Web search','Sign-in providers','Secure execution'].forEach(n=>box.append(item(n,'Unavailable. Requires the NEURO server.')));
+  }else if(page==='Settings'){
+    const url=el('input',{value:api,placeholder:'https://your-server.example',ariaLabel:'NEURO server address',size:34});
+    const note=el('p');
+    box.append(el('p',{textContent:'NEURO server address. Do not enter keys or passwords here.'}),el('div',{className:'row'},url,btn('Save address',()=>{api=url.value.trim().replace(/\/$/,'');save('neuro-api',api);note.textContent='Address saved'})),note,
+      item('Appearance','Dark or light',btn('Switch theme',()=>{const d=document.documentElement.dataset;d.theme=d.theme==='dark'?'light':'dark';save('neuro-theme',d.theme)})));
+  }else empty('Describe a task on Overview. To run tasks, add your NEURO server address in Settings. Without it, you can still draft, edit, preview and export files.');
+}
+
+function home(box){
+  box.classList.add('home');
+  const task=el('textarea',{id:'task',rows:3,placeholder:'What do you want to accomplish?',ariaLabel:'Task'});
+  const chips=el('small',{className:'mute'});
+  const showFiles=()=>chips.textContent=files.map(f=>f.name).join(', ');
+  const pick=el('input',{type:'file',multiple:true,hidden:true,onchange:e=>{files.push(...e.target.files);showFiles()}});
+  const modes=['Research','Plan first','Build'].map(m=>{const b=btn(m,()=>{mode=m;modes.forEach(x=>x.classList.toggle('on',x===b))},m===mode?'on':'');b.dataset.mode=m;return b});
+  const level=el('select',{ariaLabel:'Capability'},...['Balanced','Fast','Deep reasoning'].map(t=>el('option',{textContent:t})));
+  const submit=()=>{const text=task.value.trim();if(!text)return task.focus();
+    const p={id:Date.now(),name:text.slice(0,48),at:Date.now(),status:'Pending',mode,level:level.value,log:[{who:'u',text}],files:{'index.html':''}};
+    projects.unshift(p);persist();open(p);run(p,text)};
+  task.onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey))submit()};
+  box.append(el('h1',{textContent:'Imagine it. NEURO builds it.'}),el('p',{textContent:'Your intelligent workspace for ideas, research, software and execution.'}),
+    el('div',{className:'composer'},task,chips,el('div',{className:'row'},btn('Attach files',()=>pick.click()),pick,...modes,level,btn('Start task',submit,'go'))),
+    el('div',{className:'row'},...IDEAS.map(t=>btn(t,()=>{task.value=t;task.focus()}))));
+  showFiles();
+  const recent=projects.filter(p=>!p.archived).slice(0,4);
+  if(recent.length)box.append(el('h2',{textContent:'Recent projects'}),...recent.map(p=>item(p.name,p.status,btn('Open',()=>open(p)))));
+}
+
+function open(p){
+  current=p;
+  const work=el('div',{className:'work'}),view=el('div',{className:'view'}),tabs=el('div',{className:'tabs'});
+  const input=el('input',{placeholder:'Follow-up instruction',ariaLabel:'Follow-up instruction'});
+  const send=()=>{const t=input.value.trim();if(!t)return;input.value='';add(p,'u',t);run(p,t)};
+  input.onkeydown=e=>{if(e.key==='Enter')send()};
+  const show=name=>{tab=name;
+    [...tabs.children].forEach(b=>b.classList.toggle('on',b.textContent===name));
+    if(name==='Preview'){const f=el('iframe',{title:'Preview'});f.sandbox='allow-scripts';f.srcdoc=p.files['index.html']||'<p style="font-family:sans-serif">Nothing to preview. Add HTML in the Code tab.</p>';view.replaceChildren(f)}
+    else if(name==='Code')view.replaceChildren(el('textarea',{value:p.files['index.html']||'',placeholder:'Write or paste HTML for index.html',ariaLabel:'index.html',oninput:e=>{p.files['index.html']=e.target.value;p.at=Date.now();persist()}}));
+    else if(name==='Files')view.replaceChildren(...Object.entries(p.files).map(([n,c])=>item(n,c.length+' characters',btn('Download',()=>download(n.split('/').pop(),new Blob([c]))))));
+    else if(name==='Logs')view.replaceChildren(...p.log.map(m=>el('div',{textContent:m.text})));
+    else view.replaceChildren(el('p',{textContent:name+' is unavailable. It needs an isolated worker on the NEURO server.'}))};
+  ['Preview','Code','Files','Terminal','Browser','Logs'].forEach(n=>tabs.append(btn(n,()=>show(n))));
+  tabs.append(btn('Toggle chat',()=>work.classList.toggle('collapsed')));
+  work.append(el('section',{className:'chat'},el('div',{className:'row'},btn('Back',()=>go('Overview')),el('small',{id:'status',className:'mute'})),el('div',{id:'log'}),el('div',{className:'row'},input,btn('Send',send))),el('section',{className:'env'},tabs,view));
+  $('#main').replaceChildren(work);
+  p.show=undefined;work.refresh=()=>show(tab);
+  paint(p);show(p.mode==='Build'?'Code':'Preview');
+}
+function paint(p){if(current!==p||!$('#log'))return;
+  $('#status').textContent=`${p.status}. ${p.mode}, ${p.level}`;
+  $('#log').replaceChildren(...p.log.map(m=>el('div',{className:'msg '+m.who,textContent:m.text})));
+  if(p.approval)$('#log').append(el('div',{className:'row'},btn('Approve',()=>answer(p,true)),btn('Decline',()=>answer(p,false))));
+  $('#log').scrollTop=1e9}
+function add(p,who,text){p.log.push({who,text});p.at=Date.now();persist();paint(p)}
+
+// Server contract: POST {api}/tasks returns lines of "data: {json}".
+// Events: message{text}, status{status}, file{name,content}, approval{id,text}
+async function run(p,prompt){
+  if(!api){p.status='Pending';return add(p,'n','NEURO is not connected, so this task has not run. Add your server address in Settings, then send it again.')}
+  p.status='Running';paint(p);
+  try{
+    const body=new FormData();body.append('task',JSON.stringify({id:p.id,prompt,mode:p.mode,level:p.level,files:p.files}));files.forEach(f=>body.append('uploads',f));
+    const res=await fetch(api+'/tasks',{method:'POST',body,credentials:'include'});
+    if(!res.ok)throw Error('Server returned '+res.status);
+    const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();let buf='';
+    for(;;){const{value,done}=await reader.read();if(done)break;
+      const lines=(buf+=value).split('\n');buf=lines.pop();
+      for(const l of lines)if(l.startsWith('data:'))handle(p,JSON.parse(l.slice(5)))}
+    if(p.status==='Running')p.status='Completed';
+  }catch(e){p.status='Failed';add(p,'n','The task failed. '+e.message+'. Check the server address and try again.')}
+  persist();paint(p);if(current===p)$('.work')?.refresh();
+}
+function handle(p,e){
+  if(e.type==='message')add(p,'n',e.text);
+  if(e.type==='status'){p.status=e.status;paint(p)}
+  if(e.type==='file'){p.files[e.name]=e.content;persist()}
+  if(e.type==='approval'){p.status='Awaiting approval';p.approval=e.id;add(p,'n',e.text)}
+}
+async function answer(p,ok){
+  try{const r=await fetch(api+'/approvals/'+encodeURIComponent(p.approval),{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({approved:ok})});
+    if(!r.ok)throw 0;delete p.approval;persist();paint(p)}
+  catch{add(p,'n','Your answer was not sent. Try again.')}
+}
+go('Overview');
+</script>
+
+<dialog id="dlg" aria-label="Dialog"></dialog><div id="toast" role="status"></div>
+<script>
+let timer;
+const toast=t=>{$('#toast').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',2500)};
+const dlg=$('#dlg');
+const modal=(...kids)=>{dlg.replaceChildren(...kids,btn('Close',()=>dlg.close()));if(!dlg.open)dlg.showModal()};
+
+const shell=(title,body)=>`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>body{font:16px/1.6 system-ui;margin:0;padding:8vw;background:#14131a;color:#eee}h1{font-weight:300;font-size:42px}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:20px}div{border-top:1px solid #554;padding-top:10px}button,input{font:inherit;padding:10px 16px;margin:4px;border-radius:8px;border:1px solid #887}</style>${body}`;
+const KITS={
+ 'Portfolio website':shell('Portfolio','<h1>Your name</h1><p>One line about what you do.</p><section><div><h3>Project one</h3><p>What it solves.</p></div><div><h3>Project two</h3><p>What it solves.</p></div></section>'),
+ 'Product landing page':shell('Product','<h1>Say what your product does</h1><p>Who it is for and why it helps.</p><button>Get started</button><section><div><h3>Benefit one</h3></div><div><h3>Benefit two</h3></div><div><h3>Benefit three</h3></div></section>'),
+ 'Task tracker':shell('Tasks','<h1>Tasks</h1><input id="i" placeholder="New task"><button id="b">Add task</button><ul id="l"></ul><script>b.onclick=()=>{if(!i.value)return;const li=document.createElement("li");li.textContent=i.value;li.onclick=()=>li.remove();l.append(li);i.value=""}<\/script>')
+};
+const useKit=name=>{const p={id:Date.now(),name,at:Date.now(),status:'Draft',mode:'Build',level:'Balanced',log:[{who:'n',text:'Created from the '+name+' template. Edit it in the Code tab.'}],files:{'index.html':KITS[name]}};projects.unshift(p);persist();open(p);toast('Project created')};
+
+function account(kind){
+  const email=el('input',{type:'email',placeholder:'Email',ariaLabel:'Email',autocomplete:'email'}),pass=el('input',{type:'password',placeholder:'Password, 8 characters or more',ariaLabel:'Password'}),note=el('p');
+  const submit=async()=>{
+    if(!email.checkValidity()||!email.value||pass.value.length<8)return note.textContent='Enter a valid email and a password of 8 or more characters.';
+    if(!api)return note.textContent='Accounts need the NEURO server. Add its address in Settings.';
+    if(!api.startsWith('https://')&&!api.startsWith('http://localhost'))return note.textContent='Use an https server address to send a password.';
+    try{const r=await fetch(api+'/auth/'+kind,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({email:email.value,password:pass.value})});
+      if(!r.ok)throw 0;dlg.close();toast(kind==='register'?'Check your email to verify your account':'Signed in')}
+    catch{note.textContent='That did not work. Check your details and try again.'}};
+  modal(el('h2',{textContent:kind==='register'?'Create account':'Sign in'}),email,pass,btn(kind==='register'?'Create account':'Sign in',submit,'go'),note);
+}
+
+const cols=rows=>el('div',{className:'grid'},...rows.map(([h,t,extra,cls])=>el('div',{className:cls||''},el('h3',{textContent:h}),el('p',{textContent:t}),...(extra?[extra]:[]))));
+function landing(box){
+  box.classList.add('home');
+  box.append(el('h1',{textContent:'Imagine it. NEURO builds it.'}),el('p',{textContent:'One workspace to plan, research, build and check your work.'}),
+    el('div',{className:'row',style:'justify-content:center'},btn('Open workspace',()=>go('Overview'),'go'),btn('See plans',()=>go('Plans'))),
+    cols([['Plan before building','Review the steps first, and approve anything consequential.'],['Build real files','Edit the code, watch the preview and download it.'],['Keep your projects','Search, duplicate, archive and back them up.']]));
+}
+function plans(box){
+  box.append(el('h2',{textContent:'Plans'}),el('p',{textContent:'Draft plans. Prices are not set and checkout is not connected.'}),
+    cols([['Free','Projects, editor, preview and templates in this browser.',btn('Open workspace',()=>go('Overview'))],
+      ['Pro','Agent runs, research with citations and cloud export.',btn('Create account',()=>account('register'),'go'),'pick'],
+      ['Team','Shared projects, roles and audit logs.',btn('Create account',()=>account('register'))]]));
+}
+
+function backup(){download('neuro-projects.json',new Blob([JSON.stringify(projects)],{type:'application/json'}));toast('Backup downloaded')}
+function restore(){const i=el('input',{type:'file',accept:'.json',onchange:async()=>{
+  try{const d=JSON.parse(await i.files[0].text());
+    const ok=Array.isArray(d)&&d.every(p=>p&&typeof p.name==='string'&&Array.isArray(p.log)&&p.files);
+    if(!ok)throw 0;const have=new Set(projects.map(p=>p.id));const add=d.filter(p=>!have.has(p.id));projects.push(...add);persist();go('Projects');toast(add.length+' projects restored')}
+  catch{toast('That file is not a NEURO backup')}}});i.click()}
+
+function palette(){
+  const q=el('input',{placeholder:'Search pages and projects',ariaLabel:'Search'}),list=el('div');
+  const all=[...PAGES.map(p=>[p,()=>go(p)]),...projects.map(p=>[p.name,()=>open(p)])];
+  const draw=()=>list.replaceChildren(...all.filter(a=>a[0].toLowerCase().includes(q.value.toLowerCase())).slice(0,8).map(([n,f])=>btn(n,()=>{dlg.close();f()},'item')));
+  q.oninput=draw;q.onkeydown=e=>{if(e.key==='Enter')list.firstChild?.click()};draw();modal(q,list);q.focus();
+}
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();palette()}});
+
+PAGES.splice(5,0,'Plans');
+const base=go;
+go=function(page){
+  base(page);const box=$('#main .page');
+  $('#nav').append(btn('Search (Ctrl K)',palette),btn('Sign in',()=>account('login')),btn('Product page',()=>go('Welcome')));
+  if(page==='Welcome'){box.replaceChildren();landing(box)}
+  if(page==='Plans'){box.replaceChildren();plans(box)}
+  if(page==='Templates'){box.replaceChildren(el('h2',{textContent:'Templates'}),...Object.keys(KITS).map(n=>item(n,'Working starter you can edit',btn('Use template',()=>useKit(n)))))}
+  if(page==='Projects')box.append(el('div',{className:'row'},btn('Back up projects',backup),btn('Restore backup',restore)));
+  if(page==='Overview'&&!projects.length)box.append(el('h2',{textContent:'Start here'}),item('Try a working template','No server needed',btn('View templates',()=>go('Templates'))),item('Connect your server','Needed for agent tasks and accounts',btn('Open Settings',()=>go('Settings'))));
+};
+go('Welcome');
+</script>
+</body>
+</html>

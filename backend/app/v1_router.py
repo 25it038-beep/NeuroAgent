@@ -1,0 +1,417 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import shutil
+import uuid
+from typing import Any
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
+from pydantic import BaseModel, Field
+
+from .ai_provider import NVIDIA_MODEL_CATALOG, NvidiaAIProvider, check_and_consume_quota, select_auto_model
+from .auth import get_current_user
+from .browser_manager import (
+    close_browser_session,
+    create_browser_session,
+    list_user_browser_sessions,
+    perform_browser_action,
+)
+from .config import get_settings
+from .db import db_session, utc_now
+from .docker_sandbox import run_in_docker_sandbox
+from .security import audit_log, decode_access_token, project_workspace_dir, safe_resolve_workspace_path
+from .storage_gdrive import is_google_configured
+from .storage_telegram import is_telegram_configured
+from .tools import tool_browse_url, tool_list_files, tool_web_search, tool_write_file
+from .workers import execute_task
+
+v1_router = APIRouter(prefix="/api/v1", tags=["v1"])
+
+
+class ChatReq(BaseModel):
+    message: str = Field(min_length=1, max_length=8000)
+    model: str | None = None
+    project_id: str | None = None
+
+
+class BrowserSessionReq(BaseModel):
+    initial_url: str | None = None
+
+
+class BrowserActionReq(BaseModel):
+    session_id: str
+    action: str = Field(pattern="^(navigate|click|type|scroll|back|screenshot)$")
+    url: str | None = None
+    x: int | None = None
+    y: int | None = None
+    text: str | None = None
+    delta_y: int = 400
+
+
+class CodeExecuteReq(BaseModel):
+    project_id: str
+    command: str = Field(min_length=1, max_length=500)
+
+
+class ResearchReq(BaseModel):
+    query: str = Field(min_length=2, max_length=500)
+    project_id: str | None = None
+    model: str | None = None
+
+
+class AutomationCreateReq(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    prompt: str = Field(min_length=2, max_length=4000)
+    project_id: str | None = None
+    schedule_cron: str = Field(default="manual", max_length=64)
+
+
+class ProjectRenameReq(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+
+
+@v1_router.get("/health")
+def v1_health() -> dict[str, Any]:
+    pg_ok = False
+    redis_ok = False
+    db_url = os.getenv("DATABASE_URL", "")
+    redis_url = os.getenv("REDIS_URL", "")
+    if db_url:
+        try:
+            import psycopg
+            with psycopg.connect(db_url, connect_timeout=2) as pg:
+                pg.execute("SELECT 1")
+                pg_ok = True
+        except Exception:
+            pg_ok = False
+    if redis_url:
+        try:
+            import redis
+            r = redis.from_url(redis_url, socket_connect_timeout=2)
+            redis_ok = bool(r.ping())
+        except Exception:
+            redis_ok = False
+
+    s = get_settings()
+    disk = shutil.disk_usage(s.DATA_DIR)
+    return {
+        "status": "ok",
+        "version": "v1",
+        "nvidia_configured": NvidiaAIProvider().is_configured(),
+        "default_model": s.NVIDIA_MODEL,
+        "postgres_healthy": pg_ok,
+        "redis_healthy": redis_ok,
+        "docker_sandbox": "neuro-sandbox:latest",
+        "disk_free_gb": round(disk.free / (1024**3), 2),
+    }
+
+
+@v1_router.get("/ai/models")
+def v1_models(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    s = get_settings()
+    return {
+        "nvidia_configured": NvidiaAIProvider().is_configured(),
+        "default_model": s.NVIDIA_MODEL,
+        "models": NVIDIA_MODEL_CATALOG,
+    }
+
+
+@v1_router.post("/ai/chat")
+async def v1_chat(body: ChatReq, user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    check_and_consume_quota(user["id"], 0)
+    provider = NvidiaAIProvider()
+    auto_model = select_auto_model("chat", body.message)
+    resp = await provider.complete(
+        [{"role": "user", "content": body.message}],
+        model=auto_model,
+        max_tokens=2048,
+    )
+    check_and_consume_quota(user["id"], resp.total_tokens)
+    return {
+        "reply": resp.content,
+        "model": resp.model,
+        "tokens_used": resp.total_tokens,
+        "estimated_cost_usd": resp.estimated_cost_usd,
+    }
+
+
+@v1_router.post("/tasks/{task_id}/pause")
+def v1_pause_task(task_id: str, user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    with db_session() as conn:
+        row = conn.execute("SELECT status FROM tasks WHERE id = ? AND owner_id = ?", (task_id, user["id"])).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Task not found")
+        conn.execute("UPDATE tasks SET status = 'paused', updated_at = ? WHERE id = ?", (utc_now(), task_id))
+    return {"task_id": task_id, "status": "paused"}
+
+
+@v1_router.post("/tasks/{task_id}/resume")
+async def v1_resume_task(
+    task_id: str, background_tasks: BackgroundTasks, user: dict[str, Any] = Depends(get_current_user)
+) -> dict[str, Any]:
+    with db_session() as conn:
+        row = conn.execute("SELECT status FROM tasks WHERE id = ? AND owner_id = ?", (task_id, user["id"])).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Task not found")
+        conn.execute("UPDATE tasks SET status = 'queued', updated_at = ? WHERE id = ?", (utc_now(), task_id))
+    background_tasks.add_task(execute_task, task_id, user["id"])
+    return {"task_id": task_id, "status": "queued"}
+
+
+@v1_router.post("/tasks/{task_id}/cancel")
+def v1_cancel_task(task_id: str, user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    with db_session() as conn:
+        row = conn.execute("SELECT status FROM tasks WHERE id = ? AND owner_id = ?", (task_id, user["id"])).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Task not found")
+        conn.execute("UPDATE tasks SET status = 'cancelled', updated_at = ? WHERE id = ?", (utc_now(), task_id))
+    return {"task_id": task_id, "status": "cancelled"}
+
+
+@v1_router.patch("/projects/{project_id}/rename")
+def v1_rename_project(
+    project_id: str, body: ProjectRenameReq, user: dict[str, Any] = Depends(get_current_user)
+) -> dict[str, Any]:
+    with db_session() as conn:
+        res = conn.execute(
+            "UPDATE projects SET name = ?, updated_at = ? WHERE id = ? AND owner_id = ?",
+            (body.name.strip(), utc_now(), project_id, user["id"]),
+        )
+        if res.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Project not found")
+        row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
+    return dict(row)
+
+
+@v1_router.post("/projects/{project_id}/duplicate", status_code=201)
+def v1_duplicate_project(project_id: str, user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    uid = user["id"]
+    with db_session() as conn:
+        src = conn.execute("SELECT * FROM projects WHERE id = ? AND owner_id = ?", (project_id, uid)).fetchone()
+        if not src:
+            raise HTTPException(status_code=404, detail="Project not found")
+        new_id = str(uuid.uuid4())
+        new_name = f"{src['name']}-copy-{new_id[:4]}"
+        new_ws = project_workspace_dir(uid, new_id)
+        src_ws = safe_resolve_workspace_path(uid, project_id, "")
+        if src_ws.exists():
+            shutil.copytree(src_ws, new_ws, dirs_exist_ok=True)
+        now = utc_now()
+        conn.execute(
+            """
+            INSERT INTO projects (id, owner_id, name, description, project_type, framework, status, workspace_path, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)
+            """,
+            (new_id, uid, new_name, src["description"], src["project_type"], src["framework"], str(new_ws), now, now),
+        )
+        row = conn.execute("SELECT * FROM projects WHERE id = ?", (new_id,)).fetchone()
+    return dict(row)
+
+
+@v1_router.delete("/files/{project_id}")
+def v1_delete_file(project_id: str, path: str, user: dict[str, Any] = Depends(get_current_user)) -> dict[str, bool]:
+    target = safe_resolve_workspace_path(user["id"], project_id, path)
+    if not target.exists() or not target.is_file():
+        raise HTTPException(status_code=404, detail="File not found")
+    target.unlink()
+    with db_session() as conn:
+        conn.execute(
+            "DELETE FROM artifacts WHERE owner_id = ? AND project_id = ? AND rel_path = ?",
+            (user["id"], project_id, path),
+        )
+    return {"deleted": True}
+
+
+@v1_router.get("/browser/sessions")
+def v1_list_browser(user: dict[str, Any] = Depends(get_current_user)) -> list[dict[str, Any]]:
+    return list_user_browser_sessions(user["id"])
+
+
+@v1_router.post("/browser/sessions")
+async def v1_start_browser(
+    body: BrowserSessionReq, user: dict[str, Any] = Depends(get_current_user)
+) -> dict[str, Any]:
+    return await create_browser_session(user["id"], body.initial_url)
+
+
+@v1_router.post("/browser/actions")
+async def v1_browser_action(
+    body: BrowserActionReq, user: dict[str, Any] = Depends(get_current_user)
+) -> dict[str, Any]:
+    return await perform_browser_action(
+        user["id"], body.session_id, body.action, url=body.url, x=body.x, y=body.y, text=body.text, delta_y=body.delta_y
+    )
+
+
+@v1_router.delete("/browser/sessions/{session_id}")
+async def v1_close_browser(session_id: str, user: dict[str, Any] = Depends(get_current_user)) -> dict[str, bool]:
+    return await close_browser_session(user["id"], session_id)
+
+
+@v1_router.post("/code/execute")
+async def v1_code_execute(
+    body: CodeExecuteReq, request: Request, user: dict[str, Any] = Depends(get_current_user)
+) -> dict[str, Any]:
+    with db_session() as conn:
+        proj = conn.execute(
+            "SELECT id FROM projects WHERE id = ? AND owner_id = ?", (body.project_id, user["id"])
+        ).fetchone()
+    if not proj:
+        raise HTTPException(status_code=404, detail="Project not found")
+    res = await run_in_docker_sandbox(user["id"], body.project_id, body.command)
+    audit_log(user["id"], "code.execute", "project", body.project_id, "", {"command": body.command})
+    return res
+
+
+@v1_router.post("/research")
+async def v1_research(body: ResearchReq, user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    check_and_consume_quota(user["id"], 0)
+    search_res = await tool_web_search(body.query, max_results=5)
+    sources = search_res.get("results", [])
+    snippets = "\n".join(f"- [{s['title']}]({s['url']}): {s['snippet']}" for s in sources)
+    provider = NvidiaAIProvider()
+    ai_resp = await provider.complete(
+        [
+            {
+                "role": "user",
+                "content": (
+                    f"Synthesize a thorough, cited research brief in Markdown for:\n{body.query}\n\n"
+                    f"Sources:\n{snippets or 'No web snippets returned.'}"
+                ),
+            }
+        ],
+        model=select_auto_model("research", body.query),
+        max_tokens=2048,
+    )
+    check_and_consume_quota(user["id"], ai_resp.total_tokens)
+    if body.project_id:
+        tool_write_file(user["id"], body.project_id, "RESEARCH_BRIEF.md", ai_resp.content)
+    return {
+        "query": body.query,
+        "summary": ai_resp.content,
+        "sources": sources,
+        "tokens_used": ai_resp.total_tokens,
+    }
+
+
+@v1_router.get("/automations")
+def v1_list_automations(user: dict[str, Any] = Depends(get_current_user)) -> list[dict[str, Any]]:
+    with db_session() as conn:
+        rows = conn.execute(
+            "SELECT * FROM automations WHERE owner_id = ? ORDER BY created_at DESC", (user["id"],)
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+@v1_router.post("/automations", status_code=201)
+def v1_create_automation(
+    body: AutomationCreateReq, user: dict[str, Any] = Depends(get_current_user)
+) -> dict[str, Any]:
+    aid = str(uuid.uuid4())
+    now = utc_now()
+    with db_session() as conn:
+        conn.execute(
+            """
+            INSERT INTO automations (id, owner_id, project_id, name, prompt, schedule_cron, enabled, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, 1, ?)
+            """,
+            (aid, user["id"], body.project_id, body.name.strip(), body.prompt.strip(), body.schedule_cron, now),
+        )
+        row = conn.execute("SELECT * FROM automations WHERE id = ?", (aid,)).fetchone()
+    return dict(row)
+
+
+@v1_router.post("/automations/{automation_id}/run")
+async def v1_run_automation(
+    automation_id: str, background_tasks: BackgroundTasks, user: dict[str, Any] = Depends(get_current_user)
+) -> dict[str, Any]:
+    uid = user["id"]
+    with db_session() as conn:
+        auto = conn.execute("SELECT * FROM automations WHERE id = ? AND owner_id = ?", (automation_id, uid)).fetchone()
+        if not auto:
+            raise HTTPException(status_code=404, detail="Automation not found")
+        pid = auto["project_id"]
+        if not pid:
+            proj = conn.execute("SELECT id FROM projects WHERE owner_id = ? LIMIT 1", (uid,)).fetchone()
+            if not proj:
+                raise HTTPException(status_code=400, detail="Create a project before running automations")
+            pid = proj["id"]
+        tid = str(uuid.uuid4())
+        now = utc_now()
+        conn.execute(
+            """
+            INSERT INTO tasks (id, owner_id, project_id, mode, prompt, model, status, created_at, updated_at)
+            VALUES (?, ?, ?, 'agent', ?, ?, 'queued', ?, ?)
+            """,
+            (tid, uid, pid, auto["prompt"], get_settings().NVIDIA_MODEL, now, now),
+        )
+        conn.execute(
+            "UPDATE automations SET last_run_at = ?, last_status = 'queued' WHERE id = ?", (now, automation_id)
+        )
+    background_tasks.add_task(execute_task, tid, uid)
+    return {"automation_id": automation_id, "task_id": tid, "status": "queued"}
+
+
+@v1_router.delete("/automations/{automation_id}")
+def v1_delete_automation(automation_id: str, user: dict[str, Any] = Depends(get_current_user)) -> dict[str, bool]:
+    with db_session() as conn:
+        res = conn.execute("DELETE FROM automations WHERE id = ? AND owner_id = ?", (automation_id, user["id"]))
+        if res.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Automation not found")
+    return {"deleted": True}
+
+
+@v1_router.get("/integrations")
+def v1_integrations(user: dict[str, Any] = Depends(get_current_user)) -> list[dict[str, Any]]:
+    with db_session() as conn:
+        gdrive = conn.execute("SELECT updated_at FROM google_tokens WHERE user_id = ?", (user["id"],)).fetchone()
+    return [
+        {"id": "nvidia", "name": "NVIDIA NIM API", "connected": NvidiaAIProvider().is_configured(), "scope": "Inference & Tool Calling"},
+        {"id": "google_drive", "name": "Google Drive", "connected": bool(gdrive), "configured": is_google_configured(), "scope": "drive.file"},
+        {"id": "telegram", "name": "Telegram Cloud Archive", "connected": is_telegram_configured(), "scope": "Bot API Archive"},
+        {"id": "web_search", "name": "Web Search & Playwright", "connected": True, "scope": "Research & Cloud Browser"},
+        {"id": "docker_sandbox", "name": "Docker Execution Sandbox", "connected": True, "scope": "neuro-sandbox:latest"},
+    ]
+
+
+@v1_router.get("/usage")
+def v1_usage(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    uid = user["id"]
+    with db_session() as conn:
+        tasks = conn.execute("SELECT status, tokens_used, estimated_cost_usd FROM tasks WHERE owner_id = ?", (uid,)).fetchall()
+        proj_count = conn.execute("SELECT COUNT(*) FROM projects WHERE owner_id = ?", (uid,)).fetchone()[0]
+        art_stats = conn.execute(
+            "SELECT COUNT(*), COALESCE(SUM(size_bytes), 0) FROM artifacts WHERE owner_id = ?", (uid,)
+        ).fetchone()
+        recent_files = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT id, project_id, filename, rel_path, size_bytes, created_at FROM artifacts WHERE owner_id = ? ORDER BY created_at DESC LIMIT 8",
+                (uid,),
+            ).fetchall()
+        ]
+    counts = {"completed": 0, "failed": 0, "active": 0}
+    total_cost = 0.0
+    for t in tasks:
+        total_cost += float(t["estimated_cost_usd"] or 0.0)
+        if t["status"] == "completed":
+            counts["completed"] += 1
+        elif t["status"] == "failed":
+            counts["failed"] += 1
+        elif t["status"] in ("queued", "planning", "running", "awaiting_approval"):
+            counts["active"] += 1
+    return {
+        "tokens_used_today": user["tokens_used_today"],
+        "token_quota_daily": user["token_quota_daily"],
+        "total_cost_usd": round(total_cost, 6),
+        "projects_count": proj_count,
+        "tasks_total": len(tasks),
+        "tasks_completed": counts["completed"],
+        "tasks_failed": counts["failed"],
+        "tasks_active": counts["active"],
+        "artifacts_count": art_stats[0],
+        "storage_bytes": art_stats[1],
+        "recent_files": recent_files,
+    }
