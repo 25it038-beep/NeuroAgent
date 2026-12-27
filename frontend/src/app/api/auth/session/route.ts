@@ -1,16 +1,17 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/server/session";
+import { NextResponse } from "next/server";
+import { auth, currentUser } from "@clerk/nextjs/server";
 
-export async function GET(req: NextRequest) {
-  const user = getSessionUser(req);
-  if (!user) {
-    return NextResponse.json({
-      authenticated: false,
-      providers: {
-        google: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
-        github: Boolean(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET),
-      },
-    });
+export async function GET() {
+  const { userId } = await auth();
+  if (!userId) {
+    return NextResponse.json({ authenticated: false, provider: "clerk" });
   }
-  return NextResponse.json({ authenticated: true, user });
+  const user = await currentUser();
+  const email = user?.emailAddresses?.[0]?.emailAddress || "";
+  const name = user?.fullName || user?.username || email || "NEURO User";
+  return NextResponse.json({
+    authenticated: true,
+    provider: "clerk",
+    user: { id: userId, email, name },
+  });
 }

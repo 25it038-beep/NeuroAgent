@@ -222,13 +222,12 @@ function account(){
     );
     return;
   }
-  const base=api||'/api';
   modal(
     el('h2',{textContent:'Sign in to NEURO'}),
-    el('p',{textContent:'Authenticate securely with Google or GitHub (HTTP-only session cookie).'}),
+    el('p',{textContent:'Sign in with Google, GitHub, or Email via Clerk.'}),
     el('div',{className:'row'},
-      btn('Continue with Google',()=>{location.href=base+'/auth/google'},'go'),
-      btn('Continue with GitHub',()=>{location.href=base+'/auth/github'})
+      btn('Sign in',()=>{location.href='/sign-in'},'go'),
+      btn('Create account',()=>{location.href='/sign-up'})
     )
   );
 }
