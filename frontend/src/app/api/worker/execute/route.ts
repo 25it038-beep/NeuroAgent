@@ -1,13 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@clerk/nextjs/server";
 import { callVirtualComputer } from "@/lib/server/worker";
 
 export async function POST(req: NextRequest) {
   try {
+    const { userId } = await auth();
     const body = await req.json();
-    const resp = await callVirtualComputer("/api/v1/code/execute", {
+    const resp = await callVirtualComputer("/api/v1/worker/run", {
       method: "POST",
-      body: JSON.stringify(body),
-      headers: { Authorization: req.headers.get("authorization") || "" },
+      body: JSON.stringify({
+        user_key: userId || "guest",
+        project_key: String(body.project_key || "default"),
+        command: String(body.command || ""),
+        files: body.files || {},
+      }),
     });
     const data = await resp.json();
     return NextResponse.json(data, { status: resp.status });

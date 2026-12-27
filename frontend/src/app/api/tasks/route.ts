@@ -54,27 +54,47 @@ export async function POST(req: NextRequest) {
               {
                 role: "user",
                 content:
-                  "Generate a complete, clean, responsive single-file HTML+CSS+JS application. " +
-                  "Return ONLY raw HTML starting with <!doctype html> (no markdown fences).\n\n" +
-                  `Existing index.html chars: ${String(existingFiles["index.html"] || "").length}\n` +
+                  "You are NEURO Full-Stack Application Builder. Generate a complete, working full-stack application.\n" +
+                  "Return ONLY valid JSON with this exact schema (no markdown fences):\n" +
+                  '{"files":[{"name":"index.html","content":"..."},{"name":"server.py","content":"..."},{"name":"schema.sql","content":"..."},{"name":"requirements.txt","content":"..."},{"name":"README.md","content":"..."}],"summary":"..."}\n' +
+                  "index.html must be a complete, self-contained responsive frontend with interactive UI. " +
+                  "server.py must be a complete FastAPI backend matching the app. schema.sql must define the PostgreSQL/SQLite tables.\n\n" +
+                  `Existing files: ${Object.keys(existingFiles).join(", ")}\n` +
                   `Request: ${prompt}`,
               },
             ],
             "build",
             4096
           );
-          let html = res.content.trim();
-          if (html.startsWith("```")) {
-            html = html.split("\n").slice(1).join("\n");
-            if (html.endsWith("```")) html = html.slice(0, -3).trim();
+
+          let raw = res.content.trim();
+          if (raw.startsWith("```")) {
+            raw = raw.split("\n").slice(1).join("\n");
+            if (raw.endsWith("```")) raw = raw.slice(0, -3).trim();
           }
-          controller.enqueue(sse({ type: "file", name: "index.html", content: html }));
-          controller.enqueue(
-            sse({
-              type: "message",
-              text: `Generated index.html (${html.length} characters). Open the Preview or Code tab to inspect it.`,
-            })
-          );
+
+          let emitted = 0;
+          try {
+            const spec = JSON.parse(raw) as { files?: { name: string; content: string }[]; summary?: string };
+            if (Array.isArray(spec.files) && spec.files.length > 0) {
+              for (const f of spec.files) {
+                if (f.name && typeof f.content === "string") {
+                  controller.enqueue(sse({ type: "file", name: f.name, content: f.content }));
+                  emitted++;
+                }
+              }
+              controller.enqueue(
+                sse({
+                  type: "message",
+                  text: (spec.summary || `Generated ${emitted} full-stack files.`) + " Inspect them in Code, Files, or Preview.",
+                })
+              );
+            }
+          } catch {
+            // Fallback if model returned raw HTML
+            controller.enqueue(sse({ type: "file", name: "index.html", content: raw }));
+            controller.enqueue(sse({ type: "message", text: `Generated index.html (${raw.length} characters).` }));
+          }
         } else {
           const res = await runAICompletion([{ role: "user", content: prompt }], routedMode, 2048);
           controller.enqueue(sse({ type: "message", text: res.content }));

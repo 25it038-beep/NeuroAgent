@@ -134,13 +134,53 @@ function open(p){
   const input=el('input',{placeholder:'Follow-up instruction',ariaLabel:'Follow-up instruction'});
   const send=()=>{const t=input.value.trim();if(!t)return;input.value='';add(p,'u',t);run(p,t)};
   input.onkeydown=e=>{if(e.key==='Enter')send()};
+  let activeFile=Object.keys(p.files)[0]||'index.html';
+  let termOut='';let bSess=null;
+  const exportFmt=async fmt=>{
+    toast('Generating '+fmt.toUpperCase()+'...');
+    try{
+      const r=await fetch((api||'/api')+'/export',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({title:p.name,format:fmt,files:p.files,logs:p.log.map(m=>m.text)})});
+      if(!r.ok)throw Error('Export failed ('+r.status+')');
+      const blob=await r.blob();
+      download((p.name.replace(/[^a-zA-Z0-9_-]+/g,'-')||'neuro')+'.'+fmt,blob);
+      toast('Downloaded '+fmt.toUpperCase());
+    }catch(e){toast(e.message)}
+  };
   const show=name=>{tab=name;
     [...tabs.children].forEach(b=>b.classList.toggle('on',b.textContent===name));
     if(name==='Preview'){const f=el('iframe',{title:'Preview'});f.sandbox='allow-scripts';f.srcdoc=p.files['index.html']||'<p style="font-family:sans-serif">Nothing to preview. Add HTML in the Code tab.</p>';view.replaceChildren(f)}
-    else if(name==='Code')view.replaceChildren(el('textarea',{value:p.files['index.html']||'',placeholder:'Write or paste HTML for index.html',ariaLabel:'index.html',oninput:e=>{p.files['index.html']=e.target.value;p.at=Date.now();persist()}}));
-    else if(name==='Files')view.replaceChildren(...Object.entries(p.files).map(([n,c])=>item(n,c.length+' characters',btn('Download',()=>download(n.split('/').pop(),new Blob([c]))))));
+    else if(name==='Code'){
+      const names=Object.keys(p.files);if(!names.includes(activeFile))activeFile=names[0]||'index.html';
+      const sel=el('select',{onchange:e=>{activeFile=e.target.value;show('Code')}},...names.map(n=>el('option',{value:n,textContent:n,selected:n===activeFile})));
+      const ed=el('textarea',{value:p.files[activeFile]||'',placeholder:'Write or paste code',ariaLabel:activeFile,oninput:e=>{p.files[activeFile]=e.target.value;p.at=Date.now();persist()}});
+      view.replaceChildren(el('div',{className:'row',style:'margin-bottom:8px'},el('small',{className:'mute',textContent:'File:'}),sel),ed);
+    }
+    else if(name==='Files'){
+      const bar=el('div',{className:'row',style:'margin-bottom:14px'},el('small',{className:'mute',textContent:'Export project:'}),...['zip','pptx','pdf','docx','xlsx'].map(f=>btn(f.toUpperCase(),()=>exportFmt(f))));
+      view.replaceChildren(bar,...Object.entries(p.files).map(([n,c])=>item(n,c.length+' characters',btn('Download',()=>download(n.split('/').pop(),new Blob([c]))))));
+    }
+    else if(name==='Terminal'){
+      const cmd=el('input',{value:'python3 --version && ls -la',placeholder:'Run command in isolated sandbox...',style:'flex:1'});
+      const pre=el('pre',{textContent:termOut||'Ready. Commands run inside an isolated Docker sandbox.',style:'margin-top:12px;white-space:pre-wrap;font:12px/1.5 ui-monospace,monospace'});
+      const runCmd=async()=>{pre.textContent='Running...';
+        try{const r=await fetch((api||'/api')+'/worker/execute',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({project_key:String(p.id),command:cmd.value,files:p.files})});
+          const d=await r.json();if(!r.ok)throw Error(d.detail||'Error');
+          termOut=`[exit ${d.returncode}]\n${d.stdout||''}${d.stderr?'\nSTDERR:\n'+d.stderr:''}`;pre.textContent=termOut;
+        }catch(e){pre.textContent='Error: '+e.message}};
+      view.replaceChildren(el('div',{className:'row'},cmd,btn('Run',runCmd,'go')),pre);
+    }
+    else if(name==='Browser'){
+      const u=el('input',{value:bSess?.url||'https://example.com',placeholder:'https://...',style:'flex:1'});
+      const box=el('div',{style:'margin-top:12px'});
+      if(bSess?.screenshot_b64)box.append(el('img',{src:'data:image/png;base64,'+bSess.screenshot_b64,style:'width:100%;border-radius:8px;border:1px solid var(--line)'}));
+      const nav=async()=>{box.textContent='Loading browser...';
+        try{const r=await fetch((api||'/api')+'/worker/browser',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({session_id:bSess?.session_id,action:'navigate',url:u.value})});
+          const d=await r.json();if(!r.ok)throw Error(d.detail||'Error');bSess=d;show('Browser');
+        }catch(e){box.textContent='Error: '+e.message}};
+      view.replaceChildren(el('div',{className:'row'},u,btn(bSess?'Navigate':'Launch Browser',nav,'go')),box);
+    }
     else if(name==='Logs')view.replaceChildren(...p.log.map(m=>el('div',{textContent:m.text})));
-    else view.replaceChildren(el('p',{textContent:name+' is unavailable. It needs an isolated worker on the NEURO server.'}))};
+  };
   ['Preview','Code','Files','Terminal','Browser','Logs'].forEach(n=>tabs.append(btn(n,()=>show(n))));
   tabs.append(btn('Toggle chat',()=>work.classList.toggle('collapsed')));
   work.append(el('section',{className:'chat'},el('div',{className:'row'},btn('Back',()=>go('Overview')),el('small',{id:'status',className:'mute'})),el('div',{id:'log'}),el('div',{className:'row'},input,btn('Send',send))),el('section',{className:'env'},tabs,view));
