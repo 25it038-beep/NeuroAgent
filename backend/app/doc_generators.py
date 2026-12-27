@@ -183,3 +183,26 @@ def build_rich_xlsx(title: str, budget_rows: list[list[Any]], task_rows: list[li
     data = buf.getvalue()
     load_workbook(io.BytesIO(data))
     return data
+
+
+def build_creative_svg_and_png(title: str, subtitle: str) -> tuple[bytes, bytes]:
+    from PIL import Image, ImageDraw
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450" viewBox="0 0 800 450">'
+        f'<rect width="800" height="450" fill="#121117"/>'
+        f'<circle cx="660" cy="110" r="140" fill="#9c8cc4" fill-opacity="0.18"/>'
+        f'<rect x="48" y="64" width="64" height="4" fill="#d8c29a"/>'
+        f'<text x="48" y="135" fill="#ece9e4" font-family="sans-serif" font-size="38">{title[:40]}</text>'
+        f'<text x="48" y="185" fill="#9d99a6" font-family="sans-serif" font-size="20">{subtitle[:60]}</text>'
+        f'</svg>'
+    ).encode("utf-8")
+
+    img = Image.new("RGB", (800, 450), color=(18, 17, 23))
+    draw = ImageDraw.Draw(img)
+    draw.rectangle([48, 64, 128, 70], fill=(216, 194, 154))
+    draw.ellipse([540, 20, 760, 240], outline=(156, 140, 196), width=3)
+    draw.text((48, 120), title[:40], fill=(236, 233, 228))
+    draw.text((48, 165), subtitle[:60], fill=(157, 153, 166))
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return svg, buf.getvalue()
