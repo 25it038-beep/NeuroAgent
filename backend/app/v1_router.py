@@ -881,7 +881,9 @@ async def _run_ui_task_bg(tid: str, user_key: str, project_key: str, prompt: str
                     t["previewUrl"] = f"/api/tasks/{tid}/preview"
             elif etype == "artifact":
                 art = ev.get("artifact") or {}
-                t["artifacts"].append({"name": art.get("filename", "file"), "url": art.get("download_url", "")})
+                aname = art.get("filename", "file")
+                t["artifacts"] = [a for a in t["artifacts"] if a.get("name") != aname]
+                t["artifacts"].append({"name": aname, "url": art.get("download_url", "")})
             elif etype == "preview_url":
                 t["previewUrl"] = ev.get("url", "")
             elif etype == "screenshot":

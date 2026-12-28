@@ -299,7 +299,9 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
                             "properties": {
                                 "title": {"type": "string"},
                                 "subtitle": {"type": "string"},
+                                "body": {"type": "string", "description": "Optional short supporting paragraph"},
                                 "bullets": {"type": "array", "items": {"type": "string"}},
+                                "footer": {"type": "string", "description": "Optional bottom statement"},
                                 "notes": {"type": "string"},
                             },
                             "required": ["title"],
@@ -655,17 +657,20 @@ async def _exec_tool(
             bp0.font.size = Pt(14.5)
             bp0.font.color.rgb = RGBColor(203, 213, 225)
 
-            # 3 glass-like key concept cards
-            bullets = list(sd.get("bullets") or [])[:3]
+            # 3 glass-like key concept cards (skip any bullet duplicating body_text)
+            raw_bullets = [str(x).strip() for x in (sd.get("bullets") or []) if str(x).strip()]
+            bullets = [b for b in raw_bullets if b.lower() != body_text.strip().lower()][:4]
             if not bullets:
                 bullets = [
                     "MACHINE LEARNING — Systems learn patterns from data.",
                     "DEEP LEARNING — Neural networks process complex information.",
                     "GENERATIVE AI — Models create text, images, audio, and code.",
                 ]
+            step_h = 0.86 if len(bullets) <= 3 else 0.68
+            card_h = 0.72 if len(bullets) <= 3 else 0.60
             for ci, item in enumerate(bullets):
-                cy = Inches(3.98 + ci * 0.86)
-                card = s0.shapes.add_shape(5, Inches(0.75), cy, Inches(6.45), Inches(0.72))  # rounded rect
+                cy = Inches(3.92 + ci * step_h)
+                card = s0.shapes.add_shape(5, Inches(0.75), cy, Inches(6.45), Inches(card_h))  # rounded rect
                 card.fill.solid()
                 card.fill.fore_color.rgb = RGBColor(18, 22, 34)
                 card.line.color.rgb = RGBColor(56, 189, 248) if ci != 1 else RGBColor(139, 92, 246)
