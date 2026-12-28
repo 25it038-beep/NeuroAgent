@@ -981,10 +981,25 @@ def v1_ui_task_export_zip(task_id: str, user_key: str = "guest"):
     t = _ui_tasks.get(task_id)
     if not t or t.get("owner") != user_key:
         raise HTTPException(status_code=404, detail="Task not found")
+    skip_dirs = {".venv", "node_modules", "__pycache__", ".git", ".next"}
+    added: set[str] = set()
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        ws_root = (get_settings().WORKSPACES_DIR / user_key / t.get("project", "default")).resolve()
+        if ws_root.exists():
+            for p in sorted(ws_root.rglob("*")):
+                if not p.is_file():
+                    continue
+                rel_parts = p.relative_to(ws_root).parts
+                if any(part in skip_dirs for part in rel_parts) or p.name.startswith(".proc_"):
+                    continue
+                arc = "/".join(rel_parts)
+                zf.write(p, arcname=arc)
+                added.add(arc)
         for fname, fcontent in (t.get("files") or {}).items():
-            zf.writestr(fname.lstrip("/\\"), fcontent)
+            clean = fname.lstrip("/\\")
+            if clean and clean not in added:
+                zf.writestr(clean, fcontent)
     return Response(
         content=buf.getvalue(),
         media_type="application/zip",
