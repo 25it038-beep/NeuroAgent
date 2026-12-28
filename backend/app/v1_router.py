@@ -786,6 +786,29 @@ _ui_tasks: dict[str, dict[str, Any]] = {}
 _ui_bg: dict[str, asyncio.Task] = {}
 
 
+def _ui_tasks_file(user_key: str) -> Path:
+    p = (get_settings().DATA_DIR / "ui_tasks" / f"{user_key}.json").resolve()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def _save_ui_task(t: dict[str, Any]) -> None:
+    uk = t.get("owner", "guest")
+    tf = _ui_tasks_file(uk)
+    data = json.loads(tf.read_text("utf-8")) if tf.exists() else {}
+    data[t["id"]] = t
+    tf.write_text(json.dumps(data), "utf-8")
+
+
+def _load_ui_tasks_for_user(user_key: str) -> dict[str, dict[str, Any]]:
+    tf = _ui_tasks_file(user_key)
+    if tf.exists():
+        stored = json.loads(tf.read_text("utf-8"))
+        for k, v in stored.items():
+            _ui_tasks.setdefault(k, v)
+    return {k: v for k, v in _ui_tasks.items() if v.get("owner") == user_key}
+
+
 def _ui_projects_file(user_key: str) -> Path:
     p = (get_settings().DATA_DIR / "ui_projects" / f"{user_key}.json").resolve()
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -820,13 +843,14 @@ def v1_ui_create_project(body: dict[str, Any], user_key: str = "guest"):
 async def _run_ui_task_bg(tid: str, user_key: str, project_key: str, prompt: str):
     t = _ui_tasks[tid]
     try:
-        async for chunk in run_autonomous_agent_stream(prompt=prompt, user_key=user_key, project_key=project_key, mode="agent"):
+        async for chunk in run_autonomous_agent_stream(prompt=prompt, user_key=user_key, project_key=project_key, mode="agent", task_id=tid):
             if t.get("status") == "cancelled":
                 break
             if not chunk.startswith("data:"):
                 continue
             ev = json.loads(chunk[5:].strip())
             etype = ev.get("type")
+            t["heartbeat_at"] = utc_now()
             if etype == "status":
                 st = str(ev.get("status", "")).lower()
                 t["status"] = "completed" if st == "completed" else ("failed" if st == "failed" else "running")
@@ -857,22 +881,26 @@ async def _run_ui_task_bg(tid: str, user_key: str, project_key: str, prompt: str
                 t["previewUrl"] = ev.get("url", "")
             elif etype == "screenshot":
                 t["screenshotUrl"] = ev.get("url", "")
+            _save_ui_task(t)
         if t.get("status") == "running":
             t["status"] = "completed"
             t["progress"] = 100
+        _save_ui_task(t)
     except asyncio.CancelledError:
         t["status"] = "cancelled"
+        _save_ui_task(t)
     except Exception as exc:
         t["status"] = "failed"
         t["messages"].append({"role": "assistant", "text": f"Error: {exc}"})
+        _save_ui_task(t)
 
 
 @v1_router.get("/ui/tasks")
 def v1_ui_list_tasks(user_key: str = "guest"):
+    user_tasks = _load_ui_tasks_for_user(user_key)
     rows = [
         {"id": t["id"], "title": t["title"], "project": t["project"], "status": t["status"]}
-        for t in _ui_tasks.values()
-        if t.get("owner") == user_key
+        for t in user_tasks.values()
     ]
     return list(reversed(rows))
 
@@ -903,10 +931,23 @@ async def v1_ui_create_task(body: dict[str, Any], user_key: str = "guest"):
 
 @v1_router.get("/ui/tasks/{task_id}")
 def v1_ui_get_task(task_id: str, user_key: str = "guest"):
+    _load_ui_tasks_for_user(user_key)
     t = _ui_tasks.get(task_id)
     if not t or t.get("owner") != user_key:
         raise HTTPException(status_code=404, detail="Task not found")
     return t
+
+
+@v1_router.get("/ui/tasks/{task_id}/screenshot")
+def v1_ui_task_screenshot(task_id: str, user_key: str = "guest"):
+    _load_ui_tasks_for_user(user_key)
+    t = _ui_tasks.get(task_id)
+    if not t or t.get("owner") != user_key:
+        raise HTTPException(status_code=404, detail="Task not found")
+    shot_path = (get_settings().DATA_DIR / "ui_screenshots" / f"{task_id}.png").resolve()
+    if not shot_path.exists():
+        raise HTTPException(status_code=404, detail="Screenshot not captured yet")
+    return FileResponse(path=shot_path, media_type="image/png")
 
 
 @v1_router.get("/ui/tasks/{task_id}/preview")

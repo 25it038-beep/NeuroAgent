@@ -622,9 +622,11 @@ async def _exec_tool(
         if not browser_holder.get("sid"):
             s = await create_browser_session(user_key, url)
             browser_holder["sid"] = s["session_id"]
-            return {"url": s["url"], "title": s["title"], "screenshot_bytes": len(s["screenshot_b64"])}, None
-        s = await perform_browser_action(user_key, browser_holder["sid"], "navigate", url=url)
-        return {"url": s["url"], "title": s["title"], "screenshot_bytes": len(s["screenshot_b64"])}, None
+        else:
+            s = await perform_browser_action(user_key, browser_holder["sid"], "navigate", url=url)
+        if s.get("screenshot_b64"):
+            browser_holder["last_b64"] = s["screenshot_b64"]
+        return {"url": s["url"], "title": s["title"], "screenshot_bytes": len(s.get("screenshot_b64", ""))}, None
 
 
     if name == "computer_stop_process":
@@ -787,13 +789,18 @@ async def run_autonomous_agent_stream(
     project_key: str,
     mode: str = "agent",
     max_steps: int = 24,
+    task_id: str | None = None,
 ) -> AsyncIterator[str]:
+    import base64
     def sse(obj: dict[str, Any]) -> str:
         return f"data: {json.dumps(obj)}\n\n"
 
     ws_root = get_settings().WORKSPACES_DIR / user_key / project_key
     ws_root.mkdir(parents=True, exist_ok=True)
-    task_id = str(uuid.uuid4())
+    task_id = task_id or str(uuid.uuid4())
+    shot_dir = get_settings().DATA_DIR / "ui_screenshots"
+    shot_dir.mkdir(parents=True, exist_ok=True)
+    shot_path = shot_dir / f"{task_id}.png"
     perm = TaskPermissionContext(user_key, project_key, task_id, "agent" if mode not in ("build", "research") else mode)
     browser_holder: dict[str, str] = {}
     provider = NvidiaAIProvider()
@@ -837,6 +844,21 @@ async def run_autonomous_agent_stream(
                     if tname == "computer_write_file" and "written" in result:
                         yield sse({"type": "file", "name": result["written"], "content": str(targs.get("content", ""))})
                         yield sse({"type": "message", "text": f"Created file `{result['written']}` ({result['bytes']} bytes)"})
+                        if result["written"].endswith(".html"):
+                            try:
+                                from playwright.async_api import async_playwright
+                                async with async_playwright() as _pw:
+                                    _b = await _pw.chromium.launch(executable_path="/usr/bin/chromium", headless=True, args=["--no-sandbox"])
+                                    _p = await _b.new_page(viewport={"width": 1280, "height": 760})
+                                    await _p.set_content(str(targs.get("content", "")), wait_until="domcontentloaded")
+                                    await _p.screenshot(path=str(shot_path))
+                                    await _b.close()
+                                yield sse({"type": "screenshot", "url": f"/api/tasks/{task_id}/screenshot?t={step}"})
+                            except Exception:
+                                pass
+                    if browser_holder.get("last_b64"):
+                        shot_path.write_bytes(base64.b64decode(browser_holder.pop("last_b64")))
+                        yield sse({"type": "screenshot", "url": f"/api/tasks/{task_id}/screenshot?t={step}"})
                     if tname == "computer_run_process" and result.get("preview_url"):
                         yield sse({"type": "preview_url", "port": result.get("port"), "url": result["preview_url"]})
                         yield sse({"type": "message", "text": f"Live app server running → {result['preview_url']}"})

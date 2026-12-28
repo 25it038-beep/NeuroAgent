@@ -324,7 +324,7 @@ def test_10_task_based_model_routing():
     """Verify automatic task-based routing selects the optimal model per task without user selection."""
     from app.ai_provider import select_auto_model
 
-    assert select_auto_model("build", "Build a FastAPI and React student app") == "qwen/qwen4-35b-a3b"
+    assert select_auto_model("build", "Build a FastAPI and React student app") == "nvidia/nemotron-3.5-lightning-30b-a3b"
     assert select_auto_model("research", "Research 5 AI platforms and create a PPTX presentation") == "nvidia/nemotron-3.5-super-vl-120b-a12b"
-    assert select_auto_model("agent", "Generate a 10-slide PDF report on healthcare AI") == "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    assert select_auto_model("agent", "Research and compare 5 AI platforms") == "nvidia/nemotron-3.5-super-vl-120b-a12b"
     assert select_auto_model("chat", "Hello, what time is it?") == "nvidia/nemotron-3.5-lightning-30b-a3b"

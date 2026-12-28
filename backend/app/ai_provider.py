@@ -51,22 +51,16 @@ NVIDIA_MODEL_CATALOG: list[dict[str, Any]] = [
 def select_auto_model(mode: str = "agent", prompt: str = "") -> str:
     """Automatically route to the best verified NVIDIA NIM model for the task.
 
-    - Coding / full-stack / debugging / scripts -> qwen/qwen4-35b-a3b
-    - Deep research / slides / reports / architecture / analysis -> nvidia/nemotron-3.5-super-vl-120b-a12b
-    - Short lightweight chat / Q&A -> nvidia/nemotron-3.5-lightning-30b-a3b
+    - Fast autonomous coding / tool-calling / full-stack -> nvidia/nemotron-3.5-lightning-30b-a3b
+    - Deep research / multi-document analysis -> nvidia/nemotron-3.5-super-vl-120b-a12b
     """
     m = (mode or "agent").lower()
     p = (prompt or "").lower()
-    coding_kw = ("app", "website", "api", "code", "react", "next", "fastapi", "python", "node", "sql", "database", "debug", "fix", "test", "script", "terminal")
-    research_kw = ("research", "report", "presentation", "slides", "pptx", "docx", "pdf", "analyze", "analyse", "compare", "architecture", "strategy", "design", "diagram", "xlsx", "excel")
+    research_kw = ("research", "compare", "literature", "whitepaper", "strategy")
 
-    if m in ("build", "fullstack", "code") or any(k in p for k in coding_kw):
-        return "qwen/qwen4-35b-a3b"
-    if m in ("research", "plan") or any(k in p for k in research_kw) or len(p) >= 300:
+    if m == "research" or any(k in p for k in research_kw):
         return "nvidia/nemotron-3.5-super-vl-120b-a12b"
-    if m == "chat" or (len(p) < 160 and not any(k in p for k in coding_kw + research_kw)):
-        return "nvidia/nemotron-3.5-lightning-30b-a3b"
-    return "qwen/qwen4-35b-a3b"
+    return "nvidia/nemotron-3.5-lightning-30b-a3b"
 
 
 @dataclass
@@ -183,13 +177,13 @@ class NvidiaAIProvider(AIProvider):
         }
 
         last_err: Exception | None = None
-        fallback_models = [selected_model, "qwen/qwen4-35b-a3b", "nvidia/nemotron-3.5-lightning-30b-a3b"]
+        fallback_models = [selected_model, "nvidia/nemotron-3.5-lightning-30b-a3b", "qwen/qwen4-35b-a3b"]
         for attempt in range(3):
             cur_model = fallback_models[min(attempt, len(fallback_models) - 1)]
             payload["model"] = cur_model
             cur_info = get_model_info(cur_model)
             try:
-                async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=10.0)) as client:
+                async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=10.0)) as client:
                     resp = await client.post(f"{self.base_url}/chat/completions", headers=headers, json=payload)
                 if resp.status_code == 401:
                     raise HTTPException(status_code=502, detail="NVIDIA API rejected the configured NVIDIA_API_KEY (401 Unauthorized).")
@@ -221,7 +215,7 @@ class NvidiaAIProvider(AIProvider):
                 last_err = exc
                 await asyncio.sleep(1.0 * (attempt + 1))
 
-        raise HTTPException(status_code=504, detail=f"NVIDIA API request failed after retries: {last_err}")
+        raise HTTPException(status_code=504, detail=f"NVIDIA API request failed after retries: {type(last_err).__name__}: {last_err}")
 
     async def stream(
         self,
