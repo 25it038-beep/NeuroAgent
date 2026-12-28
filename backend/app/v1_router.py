@@ -1254,24 +1254,40 @@ async def v1_ui_preview_task_html(task_id: str, request: Request, subpath: str =
 
 @v1_router.post("/ui/tasks/{task_id}/messages")
 async def v1_ui_followup(task_id: str, body: dict[str, Any], user_key: str = "guest"):
+    _load_ui_tasks_for_user(user_key)
     t = _ui_tasks.get(task_id)
     if not t or t.get("owner") != user_key:
         raise HTTPException(status_code=404, detail="Task not found")
     txt = str(body.get("text", "")).strip()
     if not txt:
         raise HTTPException(status_code=400, detail="Message text required")
-    t["messages"].append({"role": "user", "text": txt})
+    t.setdefault("messages", []).append({"role": "user", "text": txt})
     t["status"] = "running"
-    _ui_bg[task_id] = asyncio.create_task(_run_ui_task_bg(task_id, user_key, t["project"], txt))
-    return {"ok": True}
+    t["progress"] = 15
+    _save_ui_task(t)
+    existing_files = ", ".join(list((t.get("files") or {}).keys())[:25]) or "none yet"
+    recent_ctx = "\n".join(f"{m.get('role')}: {str(m.get('text',''))[:200]}" for m in (t.get("messages") or [])[-6:])
+    followup_prompt = (
+        f"[FOLLOW-UP IN EXISTING WORKSPACE `{t['project']}`]\n"
+        f"Existing files: {existing_files}\n"
+        f"Recent conversation:\n{recent_ctx}\n\n"
+        f"Follow-up instruction (modify existing project files rather than rewriting everything unnecessarily): {txt}"
+    )
+    old_bg = _ui_bg.get(task_id)
+    if old_bg and not old_bg.done():
+        old_bg.cancel()
+    _ui_bg[task_id] = asyncio.create_task(_run_ui_task_bg(task_id, user_key, t["project"], followup_prompt))
+    return {"ok": True, "status": "running"}
 
 
 @v1_router.post("/ui/tasks/{task_id}/cancel")
 def v1_ui_cancel_task(task_id: str, user_key: str = "guest"):
+    _load_ui_tasks_for_user(user_key)
     t = _ui_tasks.get(task_id)
     if not t or t.get("owner") != user_key:
         raise HTTPException(status_code=404, detail="Task not found")
     t["status"] = "cancelled"
+    _save_ui_task(t)
     bg = _ui_bg.get(task_id)
     if bg and not bg.done():
         bg.cancel()

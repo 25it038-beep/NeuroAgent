@@ -205,7 +205,7 @@ async function task(v,id,solo){
     grip.onpointerdown=e=>{grip.setPointerCapture(e.pointerId);grip.onpointermove=m=>{const r=grip.parentElement.getBoundingClientRect();size((m.clientX-r.left)/r.width*100)};grip.onpointerup=()=>grip.onpointermove=null};
     grip.onkeydown=e=>{const d={ArrowLeft:-3,ArrowRight:3}[e.key];if(d)size(left.offsetWidth/grip.parentElement.offsetWidth*100+d)};
     const base='tasks/'+encodeURIComponent(id),act=async(p,b)=>{try{await send(base+p,b);$('#err').textContent='';return true}catch(e){$('#err').textContent=e.message}};
-    v.querySelector('form').onsubmit=async e=>{e.preventDefault();const i=$('#more');if(i.value.trim()&&await act('/messages',{text:i.value.trim()}))i.value=''};
+    v.querySelector('form').onsubmit=async e=>{e.preventDefault();const i=$('#more');const txt=i.value.trim();if(!txt)return;if(await act('/messages',{text:txt})){i.value='';$('#status').textContent='running, 15%';$('#status').className='running';clearTimeout(timer);timer=setTimeout(tick,300)}};
     $('#stop').onclick=()=>act('/cancel',{});
   }
   let shot='',sig='',liveApp='';
