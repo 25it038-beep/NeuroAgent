@@ -1134,6 +1134,36 @@ For ANY website, landing page, dashboard, or app request, NEVER create only stat
 6. Zip the full project (excluding `.venv` / `node_modules`) and publish the `.zip` with `artifacts_publish`."""
 
 
+def classify_deliverable(prompt: str) -> dict[str, Any]:
+    """Deterministic output-format router enforcing user-requested deliverables."""
+    import re
+    p = (prompt or "").lower()
+    theme = "minimal_white"
+    if any(k in p for k in ("dark", "cyber", "futuristic", "neon")):
+        theme = "dark_tech"
+    elif any(k in p for k in ("corporate", "executive", "business", "finance")):
+        theme = "corporate"
+    elif any(k in p for k in ("editorial", "magazine", "vintage", "warm")):
+        theme = "editorial"
+    elif any(k in p for k in ("minimal", "white", "clean")):
+        theme = "minimal_white"
+
+    m_slides = re.search(r"(\d{1,2})\s*-?\s*slides?", p)
+    slide_count = int(m_slides.group(1)) if m_slides else 10
+
+    if any(k in p for k in ("pptx", "ppt", "powerpoint", "presentation", "slide deck", "slides")):
+        return {"format": "pptx", "theme": theme, "slide_count": slide_count, "tool": "create_presentation_pptx"}
+    if any(k in p for k in ("docx", "word doc", "word report", "word document")):
+        return {"format": "docx", "tool": "computer_write_file+python-docx"}
+    if any(k in p for k in ("xlsx", "excel", "spreadsheet", "workbook")):
+        return {"format": "xlsx", "tool": "computer_write_file+openpyxl"}
+    if any(k in p for k in ("pdf report", "generate pdf", "create a pdf", "as pdf", "pdf document")):
+        return {"format": "pdf", "tool": "computer_write_file+reportlab"}
+    if any(k in p for k in ("website", "web app", "full stack", "full-stack", "dashboard", "portal", "e-commerce")):
+        return {"format": "fullstack", "tool": "verify_fullstack_project"}
+    return {"format": None, "tool": None}
+
+
 async def run_autonomous_agent_stream(
     prompt: str,
     user_key: str,
@@ -1157,11 +1187,30 @@ async def run_autonomous_agent_stream(
     provider = NvidiaAIProvider()
     model = select_auto_model("agent", prompt)
 
+    spec = classify_deliverable(prompt)
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": prompt},
     ]
+    if spec.get("format") == "pptx":
+        messages.append({
+            "role": "system",
+            "content": (
+                f"[MANDATORY OUTPUT CONTRACT] The user requested a real editable PowerPoint (.pptx). "
+                f"Call `create_presentation_pptx` with theme='{spec['theme']}' and approximately {spec['slide_count']} slides. "
+                f"Do NOT call `design_generate_asset` or deliver an SVG/PNG/HTML instead of a .pptx file."
+            ),
+        })
+    elif spec.get("format") in ("docx", "pdf", "xlsx"):
+        messages.append({
+            "role": "system",
+            "content": (
+                f"[MANDATORY OUTPUT CONTRACT] The user requested a real .{spec['format']} file. "
+                f"Generate it using Python (`{spec['tool']}`), validate with `artifacts_validate`, and publish with `artifacts_publish`."
+            ),
+        })
     published_artifacts: list[dict[str, Any]] = []
+    format_nudges = 0
 
     yield sse({"type": "status", "status": "Planning"})
     yield sse({"type": "message", "text": f"Task initialized in isolated workspace `{project_key}`."})
@@ -1229,7 +1278,21 @@ async def run_autonomous_agent_stream(
                     })
                 continue
 
-            # No tool calls returned -> final response
+            # No tool calls returned -> enforce output format immutability before completing
+            req_fmt = spec.get("format")
+            if req_fmt in ("pptx", "pdf", "docx", "xlsx") and format_nudges < 2:
+                has_fmt = any(str(a.get("filename", "")).lower().endswith(f".{req_fmt}") for a in published_artifacts)
+                if not has_fmt:
+                    format_nudges += 1
+                    messages.append({
+                        "role": "user",
+                        "content": (
+                            f"You have NOT published the requested .{req_fmt} deliverable yet. "
+                            f"Generate, validate, and publish a real .{req_fmt} file now "
+                            + (f"by calling `create_presentation_pptx` with theme='{spec['theme']}'." if req_fmt == "pptx" else "using Python and `artifacts_publish`.")
+                        ),
+                    })
+                    continue
             if resp.content:
                 yield sse({"type": "message", "text": resp.content})
             break

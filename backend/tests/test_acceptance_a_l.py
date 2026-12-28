@@ -186,3 +186,20 @@ def test_create_presentation_pptx_minimal_white():
         assert len(Presentation(str(ws / "ai-minimal.pptx")).slides) == 3
     finally:
         shutil.rmtree(ws, ignore_errors=True)
+
+
+def test_output_format_router():
+    """Verify deterministic deliverable classification and immutability metadata."""
+    from app.agent_loop import classify_deliverable
+
+    s1 = classify_deliverable("Create a premium minimal white design 12-slide ppt about AI")
+    assert s1["format"] == "pptx" and s1["theme"] == "minimal_white" and s1["slide_count"] == 12
+    assert s1["tool"] == "create_presentation_pptx"
+
+    s2 = classify_deliverable("Create a 15-slide corporate presentation on robotics")
+    assert s2["format"] == "pptx" and s2["theme"] == "corporate" and s2["slide_count"] == 15
+
+    assert classify_deliverable("Build a full-stack student management website")["format"] == "fullstack"
+    assert classify_deliverable("Generate a Word document report")["format"] == "docx"
+    assert classify_deliverable("Create an Excel workbook for sales")["format"] == "xlsx"
+    assert classify_deliverable("Generate a PDF report on climate")["format"] == "pdf"
