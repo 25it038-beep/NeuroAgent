@@ -822,7 +822,13 @@ When finished, give a concise summary of:
 Be honest, careful, and practical. Use the available computer tools to do the work; do not pretend to have Manus-specific capabilities or access unless they are actually provided in this environment.
 When generating downloadable files or deliverables, validate them with `artifacts_validate` and publish them with `artifacts_publish`.
 For slides/documents/spreadsheets: write Python scripts using `python-pptx` (`.pptx`), `python-docx` (`.docx`), `reportlab` (`.pdf`), or `openpyxl` (`.xlsx`), run them, validate with `artifacts_validate`, and publish with `artifacts_publish`.
-For full-stack apps: (1) outline numbered phases, (2) create directories and write backend + frontend files cleanly, (3) install dependencies with `computer_install_dependencies`, (4) start the server via `computer_run_process` using a port between 4000 and 9000 (never 8000) so it previews live in the UI, (5) verify endpoints/UI and fix any errors, and (6) zip and publish the project with `artifacts_publish`."""
+For ANY website, landing page, dashboard, or app request, NEVER create only static HTML/CSS — ALWAYS build a production-ready FULL-STACK project:
+1. Outline numbered phases briefly.
+2. Create `backend/main.py` (FastAPI + SQLite database, real REST `/api/*` endpoints, Pydantic validation, CORS, and static serving of `frontend/` at `/`), `backend/requirements.txt`, `frontend/index.html`, `frontend/styles.css`, `frontend/app.js` (wired to real `fetch('/api/...')` calls — no fake arrays), and `README.md`.
+3. Install required packages with `computer_install_dependencies`.
+4. Launch the live server with `computer_run_process` on a port in `4000–9000` (never `8000`) so it previews interactively in the UI.
+5. Verify API endpoints and live UI (`computer_execute_command` / `computer_browser_navigate`) and fix any errors.
+6. Zip the full project (excluding `.venv` / `node_modules`) and publish the `.zip` with `artifacts_publish`."""
 
 
 async def run_autonomous_agent_stream(

@@ -131,7 +131,7 @@ function composer(el,project){
     catch(e){err.textContent=e.message;$('#go').disabled=false}};
   $('#go').onclick=go;p.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();go()}};
 }
-const starters={website:['app-window','Build a website','#6ea8ff','Build a website for '],slides:['presentation','Create slides','#ff8f8f','Create slides about '],research:['telescope','Research a topic','#6fd58c','Research this topic: '],video:['circle-play','Make a video','#f2c65a','Make a video about ']};
+const starters={website:['app-window','Build a website','#6ea8ff','Build a production-ready full-stack website (FastAPI backend + SQLite database + responsive frontend) for '],slides:['presentation','Create slides','#ff8f8f','Create a real multi-slide PPTX presentation (with python-pptx) about '],research:['telescope','Research a topic','#6fd58c','Research this topic using the browser and produce a PDF report with sources: '],video:['circle-play','Make a video','#f2c65a','Make a video about ']};
 function start(k){draft=starters[k][3];location.hash==='#home'?route():location.hash='home'}
 
 const views={
