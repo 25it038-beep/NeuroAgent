@@ -109,6 +109,30 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "computer_stop_process",
+            "description": "Stop a running background process by process_id.",
+            "parameters": {"type": "object", "properties": {"process_id": {"type": "string"}}, "required": ["process_id"]},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "computer_browser_type",
+            "description": "Type text into the focused element on the current browser page and press Enter.",
+            "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "computer_browser_scroll",
+            "description": "Scroll the current browser page vertically by delta_y pixels.",
+            "parameters": {"type": "object", "properties": {"delta_y": {"type": "integer"}}, "required": ["delta_y"]},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "computer_browser_screenshot",
             "description": "Capture a screenshot of the current browser page.",
             "parameters": {"type": "object", "properties": {}, "required": []},
@@ -347,6 +371,32 @@ async def _exec_tool(
             browser_holder["sid"] = s["session_id"]
             return {"url": s["url"], "title": s["title"], "screenshot_bytes": len(s["screenshot_b64"])}, None
         s = await perform_browser_action(user_key, browser_holder["sid"], "navigate", url=url)
+        return {"url": s["url"], "title": s["title"], "screenshot_bytes": len(s["screenshot_b64"])}, None
+
+
+    if name == "computer_stop_process":
+        perm.require(Permission.EXECUTE_COMMANDS, ActionCategory.ROUTINE)
+        pid = str(args.get("process_id", ""))
+        info = _processes.pop(pid, None)
+        if not info:
+            return {"error": "Process not found"}, None
+        if info["proc"].poll() is None:
+            info["proc"].terminate()
+        info["file"].close()
+        return {"stopped": True, "process_id": pid}, None
+
+    if name == "computer_browser_type":
+        perm.require(Permission.BROWSER_INTERACTION, ActionCategory.ROUTINE)
+        if not browser_holder.get("sid"):
+            return {"error": "No active browser session"}, None
+        s = await perform_browser_action(user_key, browser_holder["sid"], "type", text=str(args.get("text", "")))
+        return {"url": s["url"], "title": s["title"]}, None
+
+    if name == "computer_browser_scroll":
+        perm.require(Permission.BROWSER_INTERACTION, ActionCategory.ROUTINE)
+        if not browser_holder.get("sid"):
+            return {"error": "No active browser session"}, None
+        s = await perform_browser_action(user_key, browser_holder["sid"], "scroll", delta_y=int(args.get("delta_y", 400)))
         return {"url": s["url"], "title": s["title"], "screenshot_bytes": len(s["screenshot_b64"])}, None
 
     if name == "computer_browser_screenshot":
