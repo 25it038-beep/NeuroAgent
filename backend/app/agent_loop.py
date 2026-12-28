@@ -780,7 +780,8 @@ When finished, give a concise summary of:
 
 Be honest, careful, and practical. Use the available computer tools to do the work; do not pretend to have Manus-specific capabilities or access unless they are actually provided in this environment.
 When generating downloadable files or deliverables, validate them with `artifacts_validate` and publish them with `artifacts_publish`.
-For engineering/app tasks: (1) outline numbered phases, (2) create directories and write all required files cleanly, (3) run checks/tests and fix any errors, and (4) start a preview server (`computer_run_process` with `--port`) or write `index.html` so it previews live in the UI."""
+For slides/documents/spreadsheets: write Python scripts using `python-pptx` (`.pptx`), `python-docx` (`.docx`), `reportlab` (`.pdf`), or `openpyxl` (`.xlsx`), run them, validate with `artifacts_validate`, and publish with `artifacts_publish`.
+For full-stack apps: (1) outline numbered phases, (2) create directories and write backend + frontend files cleanly, (3) install dependencies with `computer_install_dependencies`, (4) start the server via `computer_run_process` using a port between 4000 and 9000 (never 8000) so it previews live in the UI, (5) verify endpoints/UI and fix any errors, and (6) zip and publish the project with `artifacts_publish`."""
 
 
 async def run_autonomous_agent_stream(
