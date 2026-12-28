@@ -158,3 +158,31 @@ def test_verify_fullstack_project_gate():
         assert good["complete"] is True and good["checks"]["database"] is True
     finally:
         shutil.rmtree(ws, ignore_errors=True)
+
+
+def test_create_presentation_pptx_minimal_white():
+    """Verify create_presentation_pptx creates, validates, and publishes a real minimal white .pptx."""
+    ws = Path("/tmp/neuro-pptx-" + uuid.uuid4().hex[:6])
+    ws.mkdir(parents=True, exist_ok=True)
+    perm = TaskPermissionContext("u-ppt", "p-ppt", "t-ppt", mode="agent")
+    try:
+        res, art = asyncio.run(_exec_tool(
+            "create_presentation_pptx",
+            {
+                "filename": "ai-minimal.pptx",
+                "title": "Artificial Intelligence",
+                "subtitle": "Minimal White Edition",
+                "theme": "minimal_white",
+                "slides": [
+                    {"title": "Overview", "bullets": ["Foundation models", "Autonomous agents"]},
+                    {"title": "Impact", "bullets": ["Productivity", "Healthcare"]},
+                ],
+            },
+            "u-ppt", "p-ppt", ws, perm, {},
+        ))
+        assert res["slides"] == 3
+        assert art is not None and art["filename"] == "ai-minimal.pptx"
+        assert art["download_url"].startswith("/api/artifacts/")
+        assert len(Presentation(str(ws / "ai-minimal.pptx")).slides) == 3
+    finally:
+        shutil.rmtree(ws, ignore_errors=True)

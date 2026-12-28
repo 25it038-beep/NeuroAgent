@@ -265,7 +265,7 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "design_generate_asset",
-            "description": "Create a real high-resolution SVG and/or PNG graphic design asset (poster, banner, infographic, card) in the workspace.",
+            "description": "ONLY for a standalone single-image banner, poster, or card (.svg/.png). NEVER use this for PowerPoint presentations or slide decks — use create_presentation_pptx instead.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -277,6 +277,36 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
                     "height": {"type": "integer"},
                 },
                 "required": ["path", "title"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "create_presentation_pptx",
+            "description": "Create, validate, and publish a real editable multi-slide PowerPoint (.pptx) presentation. ALWAYS use this when the user asks for a PPT, PowerPoint, slides, or presentation deck.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "filename": {"type": "string", "description": "Output filename ending in .pptx"},
+                    "title": {"type": "string"},
+                    "subtitle": {"type": "string"},
+                    "theme": {"type": "string", "enum": ["minimal_white", "dark_tech", "corporate", "editorial"]},
+                    "slides": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "title": {"type": "string"},
+                                "subtitle": {"type": "string"},
+                                "bullets": {"type": "array", "items": {"type": "string"}},
+                                "notes": {"type": "string"},
+                            },
+                            "required": ["title"],
+                        },
+                    },
+                },
+                "required": ["title", "slides"],
             },
         },
     },
@@ -547,6 +577,115 @@ async def _exec_tool(
                 draw.text((72, 230 + i * 44), f"* {b}", fill=(236, 233, 228))
             img.save(str(out_p), format="PNG")
         return {"asset_written": str(out_p.relative_to(ws_root)).replace("\\", "/"), "bytes": out_p.stat().st_size}, None
+
+    if name == "create_presentation_pptx":
+        perm.require(Permission.WRITE_PROJECT_FILES, ActionCategory.ROUTINE)
+        from pptx import Presentation
+        from pptx.dml.color import RGBColor
+        from pptx.util import Inches, Pt
+
+        fname = Path(str(args.get("filename") or "presentation.pptx")).name
+        if not fname.lower().endswith(".pptx"):
+            fname += ".pptx"
+        out_p = _safe_path(ws_root, fname)
+        theme = str(args.get("theme") or "minimal_white").lower()
+        palettes = {
+            "minimal_white": (RGBColor(255, 255, 255), RGBColor(20, 20, 26), RGBColor(100, 100, 114), RGBColor(24, 24, 32)),
+            "dark_tech": (RGBColor(14, 14, 20), RGBColor(240, 240, 246), RGBColor(156, 156, 174), RGBColor(139, 124, 255)),
+            "corporate": (RGBColor(248, 250, 252), RGBColor(15, 23, 42), RGBColor(71, 85, 105), RGBColor(37, 99, 235)),
+            "editorial": (RGBColor(250, 247, 242), RGBColor(28, 25, 23), RGBColor(120, 113, 108), RGBColor(161, 98, 7)),
+        }
+        bg_c, fg_c, sub_c, acc_c = palettes.get(theme, palettes["minimal_white"])
+
+        prs = Presentation()
+        prs.slide_width = Inches(13.333)
+        prs.slide_height = Inches(7.5)
+        blank = prs.slide_layouts[6]
+
+        def _paint_bg(slide):
+            fill = slide.background.fill
+            fill.solid()
+            fill.fore_color.rgb = bg_c
+
+        # Title slide
+        s0 = prs.slides.add_slide(blank)
+        _paint_bg(s0)
+        bar = s0.shapes.add_shape(1, Inches(0.9), Inches(2.5), Inches(1.1), Inches(0.06))
+        bar.fill.solid()
+        bar.fill.fore_color.rgb = acc_c
+        bar.line.fill.background()
+        tb = s0.shapes.add_textbox(Inches(0.9), Inches(2.75), Inches(11.4), Inches(1.6))
+        p0 = tb.text_frame.paragraphs[0]
+        p0.text = str(args.get("title", "Presentation"))
+        p0.font.size = Pt(46)
+        p0.font.bold = True
+        p0.font.color.rgb = fg_c
+        tb_sub = s0.shapes.add_textbox(Inches(0.9), Inches(4.2), Inches(10.0), Inches(0.8))
+        ps = tb_sub.text_frame.paragraphs[0]
+        ps.text = str(args.get("subtitle", "NEURO AI · HS AI Solutions"))
+        ps.font.size = Pt(20)
+        ps.font.color.rgb = sub_c
+
+        for idx, sd in enumerate(args.get("slides") or [], 2):
+            sl = prs.slides.add_slide(blank)
+            _paint_bg(sl)
+            line = sl.shapes.add_shape(1, Inches(0.85), Inches(0.75), Inches(0.7), Inches(0.05))
+            line.fill.solid()
+            line.fill.fore_color.rgb = acc_c
+            line.line.fill.background()
+
+            tbox = sl.shapes.add_textbox(Inches(0.85), Inches(0.95), Inches(11.6), Inches(0.9))
+            pt = tbox.text_frame.paragraphs[0]
+            pt.text = str(sd.get("title", f"Slide {idx}"))
+            pt.font.size = Pt(32)
+            pt.font.bold = True
+            pt.font.color.rgb = fg_c
+
+            top_y = 1.95
+            if sd.get("subtitle"):
+                stbox = sl.shapes.add_textbox(Inches(0.85), Inches(top_y), Inches(11.2), Inches(0.5))
+                pst = stbox.text_frame.paragraphs[0]
+                pst.text = str(sd["subtitle"])
+                pst.font.size = Pt(18)
+                pst.font.color.rgb = sub_c
+                top_y += 0.65
+
+            bbox = sl.shapes.add_textbox(Inches(0.95), Inches(top_y), Inches(11.0), Inches(4.2))
+            tf = bbox.text_frame
+            tf.word_wrap = True
+            for bi, bullet in enumerate(sd.get("bullets") or []):
+                bp = tf.paragraphs[0] if bi == 0 else tf.add_paragraph()
+                bp.text = f"•  {bullet}"
+                bp.font.size = Pt(20)
+                bp.font.color.rgb = fg_c
+                bp.space_after = Pt(14)
+
+            if sd.get("notes"):
+                sl.notes_slide.notes_text_frame.text = str(sd["notes"])
+
+            num = sl.shapes.add_textbox(Inches(12.0), Inches(6.9), Inches(0.6), Inches(0.35))
+            np = num.text_frame.paragraphs[0]
+            np.text = str(idx)
+            np.font.size = Pt(12)
+            np.font.color.rgb = sub_c
+
+        prs.save(str(out_p))
+        val = _validate_file_format(out_p)
+        art_id = str(uuid.uuid4())
+        pub_dir = get_settings().DATA_DIR / "published" / art_id
+        pub_dir.mkdir(parents=True, exist_ok=True)
+        dest = pub_dir / fname
+        shutil.copy2(out_p, dest)
+        artifact = {
+            "id": art_id,
+            "filename": fname,
+            "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "size_bytes": dest.stat().st_size,
+            "sha256": hashlib.sha256(dest.read_bytes()).hexdigest(),
+            "download_url": f"/api/artifacts/{art_id}/{fname}",
+            "validation": val,
+        }
+        return {"created": fname, "theme": theme, "slides": len(prs.slides), "artifact": artifact}, artifact
 
     if name == "discover_images":
         perm.require(Permission.NETWORK_ACCESS, ActionCategory.ROUTINE)
