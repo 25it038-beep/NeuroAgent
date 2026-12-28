@@ -328,3 +328,20 @@ def test_10_task_based_model_routing():
     assert select_auto_model("research", "Research 5 AI platforms and create a PPTX presentation") == "nvidia/nemotron-3.5-super-vl-120b-a12b"
     assert select_auto_model("agent", "Research and compare 5 AI platforms") == "nvidia/nemotron-3.5-super-vl-120b-a12b"
     assert select_auto_model("chat", "Hello, what time is it?") == "nvidia/nemotron-3.5-lightning-30b-a3b"
+
+
+def test_11_intelligent_dependency_manager():
+    """Verify uv/pip smart dependency installer creates venv, installs, verifies, and skips already installed."""
+    from app.agent_loop import _exec_tool
+    from app.permissions import TaskPermissionContext
+
+    ws = Path("/tmp/neuro-dep-" + uuid.uuid4().hex[:6])
+    ws.mkdir(parents=True, exist_ok=True)
+    try:
+        perm = TaskPermissionContext(user_id="u-dep", project_id="p-dep", task_id="t-dep", mode="agent")
+        r1, _ = asyncio.run(_exec_tool("computer_install_dependencies", {"manager": "pip", "packages": ["six"]}, "u-dep", "p-dep", ws, perm, {}))
+        assert r1["returncode"] == 0 and r1["verified"] is True
+        r2, _ = asyncio.run(_exec_tool("computer_install_dependencies", {"manager": "pip", "packages": ["six"]}, "u-dep", "p-dep", ws, perm, {}))
+        assert r2["returncode"] == 0 and len(r2["already_present"]) == 1 and r2["installed"] == []
+    finally:
+        shutil.rmtree(ws, ignore_errors=True)

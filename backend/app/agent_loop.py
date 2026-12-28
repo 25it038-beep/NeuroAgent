@@ -544,25 +544,66 @@ async def _exec_tool(
 
     if name == "computer_install_dependencies":
         perm.require(Permission.INSTALL_DEPENDENCIES, ActionCategory.ROUTINE)
-        mgr = str(args.get("manager", "pip"))
+        mgr = str(args.get("manager", "pip")).lower()
         pkgs = [str(p).strip() for p in (args.get("packages") or []) if str(p).strip() and not str(p).startswith("-")]
         if not pkgs:
             return {"error": "No valid packages specified"}, None
         safe_env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(ws_root), "LANG": "C.UTF-8"}
-        if mgr == "pip":
+        if mgr in ("pip", "uv", "python"):
             venv_dir = ws_root / ".venv"
+            uv_bin = shutil.which("uv")
+            py_bin = venv_dir / "bin" / "python"
             if not venv_dir.exists():
-                await asyncio.to_thread(subprocess.run, ["python3", "-m", "venv", str(venv_dir)], cwd=str(ws_root), env=safe_env, check=True)
-            pip_bin = str(venv_dir / "bin" / "pip")
+                if uv_bin:
+                    await asyncio.to_thread(subprocess.run, [uv_bin, "venv", str(venv_dir)], cwd=str(ws_root), env=safe_env, check=True)
+                else:
+                    await asyncio.to_thread(subprocess.run, ["python3", "-m", "venv", str(venv_dir)], cwd=str(ws_root), env=safe_env, check=True)
+            # Check which packages are already installed
+            already: list[str] = []
+            to_install: list[str] = []
+            for p in pkgs:
+                base_name = p.split("==")[0].split(">=")[0].split("[")[0].strip()
+                chk = await asyncio.to_thread(
+                    subprocess.run,
+                    [str(py_bin), "-c", f"import importlib.metadata as m; print(m.version({base_name!r}))"],
+                    cwd=str(ws_root), env=safe_env, capture_output=True, text=True, timeout=10,
+                )
+                if chk.returncode == 0:
+                    already.append(f"{base_name}=={chk.stdout.strip()}")
+                else:
+                    to_install.append(p)
+            if not to_install:
+                return {"manager": "uv" if uv_bin else "pip", "returncode": 0, "already_present": already, "installed": [], "verified": True}, None
+            cmd_install = [uv_bin, "pip", "install", "--python", str(py_bin), *to_install] if uv_bin else [str(venv_dir / "bin" / "pip"), "install", "--quiet", *to_install]
             proc = await asyncio.to_thread(
-                subprocess.run, [pip_bin, "install", "--quiet", *pkgs], cwd=str(ws_root), env=safe_env, capture_output=True, text=True, timeout=120
+                subprocess.run, cmd_install, cwd=str(ws_root), env=safe_env, capture_output=True, text=True, timeout=180
             )
-            return {"manager": "pip", "returncode": proc.returncode, "stdout": proc.stdout[-2000:], "stderr": proc.stderr[-2000:]}, None
+            return {
+                "manager": "uv" if uv_bin else "pip",
+                "returncode": proc.returncode,
+                "already_present": already,
+                "installed": to_install if proc.returncode == 0 else [],
+                "verified": proc.returncode == 0,
+                "stdout": proc.stdout[-2000:],
+                "stderr": proc.stderr[-2000:],
+            }, None
         else:
+            already = [p for p in pkgs if (ws_root / "node_modules" / p.split("@")[0]).exists()]
+            to_install = [p for p in pkgs if p not in already]
+            if not to_install:
+                return {"manager": "npm", "returncode": 0, "already_present": already, "installed": [], "verified": True}, None
             proc = await asyncio.to_thread(
-                subprocess.run, ["npm", "install", "--no-audit", "--no-fund", *pkgs], cwd=str(ws_root), env=safe_env, capture_output=True, text=True, timeout=120
+                subprocess.run, ["npm", "install", "--no-audit", "--no-fund", *to_install], cwd=str(ws_root), env=safe_env, capture_output=True, text=True, timeout=180
             )
-            return {"manager": "npm", "returncode": proc.returncode, "stdout": proc.stdout[-2000:], "stderr": proc.stderr[-2000:]}, None
+            return {
+                "manager": "npm",
+                "returncode": proc.returncode,
+                "already_present": already,
+                "installed": to_install if proc.returncode == 0 else [],
+                "verified": proc.returncode == 0,
+                "stdout": proc.stdout[-2000:],
+                "stderr": proc.stderr[-2000:],
+            }, None
 
     if name == "computer_execute_command":
         perm.require(Permission.EXECUTE_COMMANDS, ActionCategory.ROUTINE)
