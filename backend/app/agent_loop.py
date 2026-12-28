@@ -356,6 +356,21 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_academic_papers",
+            "description": "Search real scholarly/research papers via the arXiv API (keyless) and return title, authors, publication date, summary, URL, and PDF link.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                    "limit": {"type": "integer"},
+                },
+                "required": ["query"],
+            },
+        },
+    },
 ]
 
 
@@ -874,6 +889,33 @@ async def _exec_tool(
         if api_err:
             out_res["wikimedia_note"] = api_err
         return out_res, None
+
+    if name == "search_academic_papers":
+        perm.require(Permission.NETWORK_ACCESS, ActionCategory.ROUTINE)
+        import httpx as _httpx
+        import xml.etree.ElementTree as ET
+        q = str(args.get("query", "")).strip()
+        lim = max(1, min(int(args.get("limit", 4)), 10))
+        if not q:
+            return {"error": "Query required"}, None
+        async with _httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
+            r = await client.get(
+                "https://export.arxiv.org/api/query",
+                params={"search_query": f"all:{q}", "start": 0, "max_results": lim, "sortBy": "submittedDate", "sortOrder": "descending"},
+            )
+            r.raise_for_status()
+        ns = {"a": "http://www.w3.org/2005/Atom"}
+        root = ET.fromstring(r.text)
+        papers: list[dict[str, Any]] = []
+        for entry in root.findall("a:entry", ns):
+            title = " ".join((entry.findtext("a:title", "", ns) or "").split())
+            summary = " ".join((entry.findtext("a:summary", "", ns) or "").split())[:500]
+            published = (entry.findtext("a:published", "", ns) or "")[:10]
+            url = entry.findtext("a:id", "", ns) or ""
+            authors = [a.findtext("a:name", "", ns) or "" for a in entry.findall("a:author", ns)][:5]
+            pdf_url = next((l.attrib.get("href", "") for l in entry.findall("a:link", ns) if l.attrib.get("title") == "pdf"), "")
+            papers.append({"title": title, "authors": authors, "published": published, "summary": summary, "url": url, "pdf_url": pdf_url})
+        return {"provider": "arxiv", "query": q, "count": len(papers), "papers": papers}, None
 
     if name == "local_companion_execute":
         perm.require(Permission.EXECUTE_COMMANDS, ActionCategory.ROUTINE)

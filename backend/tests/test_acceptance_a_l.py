@@ -203,3 +203,18 @@ def test_output_format_router():
     assert classify_deliverable("Generate a Word document report")["format"] == "docx"
     assert classify_deliverable("Create an Excel workbook for sales")["format"] == "xlsx"
     assert classify_deliverable("Generate a PDF report on climate")["format"] == "pdf"
+
+
+def test_search_academic_papers_arxiv():
+    """Verify real scholarly paper discovery via the keyless arXiv API."""
+    ws = Path("/tmp/neuro-arxiv-" + uuid.uuid4().hex[:6])
+    ws.mkdir(parents=True, exist_ok=True)
+    perm = TaskPermissionContext("u-ax", "p-ax", "t-ax", mode="agent")
+    try:
+        res, _ = asyncio.run(_exec_tool("search_academic_papers", {"query": "machine unlearning", "limit": 2}, "u-ax", "p-ax", ws, perm, {}))
+        assert res["provider"] == "arxiv"
+        assert res["count"] >= 1
+        p0 = res["papers"][0]
+        assert p0["title"] and p0["url"].startswith("http")
+    finally:
+        shutil.rmtree(ws, ignore_errors=True)
