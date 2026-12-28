@@ -872,6 +872,9 @@ async def _run_ui_task_bg(tid: str, user_key: str, project_key: str, prompt: str
                 fcontent = str(ev.get("content", ""))
                 t.setdefault("files", {})[fname] = fcontent
                 t["events"].append({"type": "file", "summary": f"Created {fname} ({len(fcontent)} chars)", "at": utc_now()})
+                furl = f"/api/tasks/{tid}/file/{fname}"
+                if not any(a.get("name") == fname for a in t["artifacts"]):
+                    t["artifacts"].append({"name": fname, "url": furl})
                 if fname.endswith("index.html") and not t.get("previewUrl"):
                     t["previewUrl"] = f"/api/tasks/{tid}/preview"
             elif etype == "artifact":
@@ -948,6 +951,43 @@ def v1_ui_task_screenshot(task_id: str, user_key: str = "guest"):
     if not shot_path.exists():
         raise HTTPException(status_code=404, detail="Screenshot not captured yet")
     return FileResponse(path=shot_path, media_type="image/png")
+
+
+@v1_router.get("/ui/tasks/{task_id}/file/{file_path:path}")
+def v1_ui_task_file(task_id: str, file_path: str, user_key: str = "guest"):
+    import mimetypes
+    _load_ui_tasks_for_user(user_key)
+    t = _ui_tasks.get(task_id)
+    if not t or t.get("owner") != user_key:
+        raise HTTPException(status_code=404, detail="Task not found")
+    content = (t.get("files") or {}).get(file_path)
+    if content is None:
+        ws_root = (get_settings().WORKSPACES_DIR / user_key / t.get("project", "default")).resolve()
+        target = (ws_root / file_path.lstrip("/\\")).resolve()
+        if ws_root not in target.parents or not target.exists():
+            raise HTTPException(status_code=404, detail="File not found")
+        mime, _ = mimetypes.guess_type(target.name)
+        return FileResponse(path=target, media_type=mime or "application/octet-stream", filename=target.name)
+    mime, _ = mimetypes.guess_type(file_path)
+    return Response(content=content, media_type=mime or "text/plain; charset=utf-8")
+
+
+@v1_router.get("/ui/tasks/{task_id}/export-zip")
+def v1_ui_task_export_zip(task_id: str, user_key: str = "guest"):
+    import io, zipfile
+    _load_ui_tasks_for_user(user_key)
+    t = _ui_tasks.get(task_id)
+    if not t or t.get("owner") != user_key:
+        raise HTTPException(status_code=404, detail="Task not found")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for fname, fcontent in (t.get("files") or {}).items():
+            zf.writestr(fname.lstrip("/\\"), fcontent)
+    return Response(
+        content=buf.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="neuro-{task_id}.zip"'},
+    )
 
 
 @v1_router.get("/ui/tasks/{task_id}/preview")
