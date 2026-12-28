@@ -983,6 +983,17 @@ def v1_ui_preview_stop(task_id: str, user_key: str = "guest"):
     return preview_manager.stop(task_id)
 
 
+class OrchestrateReq(BaseModel):
+    subtasks: list[dict[str, Any]] = Field(min_length=1, max_length=8)
+    max_concurrency: int = Field(default=4, ge=1, le=8)
+
+
+@v1_router.post("/orchestrate")
+async def v1_orchestrate(body: OrchestrateReq, user: dict = Depends(get_current_user)):
+    from .orchestrator import run_parallel_orchestration
+    return await run_parallel_orchestration(body.subtasks, max_concurrency=body.max_concurrency)
+
+
 @v1_router.get("/ui/tasks/{task_id}/screenshot")
 def v1_ui_task_screenshot(task_id: str, user_key: str = "guest"):
     _load_ui_tasks_for_user(user_key)
