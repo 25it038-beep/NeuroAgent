@@ -777,7 +777,8 @@ When finished, give a concise summary of:
 4. any limitations, follow-up steps, or approval-dependent actions.
 
 Be honest, careful, and practical. Use the available computer tools to do the work; do not pretend to have Manus-specific capabilities or access unless they are actually provided in this environment.
-When generating downloadable files or deliverables, validate them with `artifacts_validate` and publish them with `artifacts_publish`."""
+When generating downloadable files or deliverables, validate them with `artifacts_validate` and publish them with `artifacts_publish`.
+For engineering/app tasks: (1) outline numbered phases, (2) create directories and write all required files cleanly, (3) run checks/tests and fix any errors, and (4) start a preview server (`computer_run_process` with `--port`) or write `index.html` so it previews live in the UI."""
 
 
 async def run_autonomous_agent_stream(
@@ -785,7 +786,7 @@ async def run_autonomous_agent_stream(
     user_key: str,
     project_key: str,
     mode: str = "agent",
-    max_steps: int = 16,
+    max_steps: int = 24,
 ) -> AsyncIterator[str]:
     def sse(obj: dict[str, Any]) -> str:
         return f"data: {json.dumps(obj)}\n\n"

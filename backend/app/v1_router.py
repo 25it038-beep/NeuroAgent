@@ -843,6 +843,13 @@ async def _run_ui_task_bg(tid: str, user_key: str, project_key: str, prompt: str
                     t["progress"] = min(90, t.get("progress", 25) + 10)
                 else:
                     t["messages"].append({"role": "assistant", "text": txt})
+            elif etype == "file":
+                fname = str(ev.get("name", ""))
+                fcontent = str(ev.get("content", ""))
+                t.setdefault("files", {})[fname] = fcontent
+                t["events"].append({"type": "file", "summary": f"Created {fname} ({len(fcontent)} chars)", "at": utc_now()})
+                if fname.endswith("index.html") and not t.get("previewUrl"):
+                    t["previewUrl"] = f"/api/tasks/{tid}/preview"
             elif etype == "artifact":
                 art = ev.get("artifact") or {}
                 t["artifacts"].append({"name": art.get("filename", "file"), "url": art.get("download_url", "")})
@@ -900,6 +907,28 @@ def v1_ui_get_task(task_id: str, user_key: str = "guest"):
     if not t or t.get("owner") != user_key:
         raise HTTPException(status_code=404, detail="Task not found")
     return t
+
+
+@v1_router.get("/ui/tasks/{task_id}/preview")
+def v1_ui_preview_task_html(task_id: str, user_key: str = "guest"):
+    t = _ui_tasks.get(task_id)
+    if not t or t.get("owner") != user_key:
+        raise HTTPException(status_code=404, detail="Task not found")
+    files = t.get("files") or {}
+    html_doc = files.get("index.html")
+    if not html_doc:
+        for k, v in files.items():
+            if k.endswith(".html"):
+                html_doc = v
+                break
+    if not html_doc:
+        ws_root = get_settings().WORKSPACES_DIR / user_key / t.get("project", "default")
+        idx = ws_root / "index.html"
+        if idx.exists():
+            html_doc = idx.read_text("utf-8", errors="replace")
+    if not html_doc:
+        raise HTTPException(status_code=404, detail="No HTML preview available for this task")
+    return Response(content=html_doc, media_type="text/html")
 
 
 @v1_router.post("/ui/tasks/{task_id}/messages")
