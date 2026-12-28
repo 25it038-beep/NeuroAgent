@@ -994,6 +994,42 @@ async def v1_orchestrate(body: OrchestrateReq, user: dict = Depends(get_current_
     return await run_parallel_orchestration(body.subtasks, max_concurrency=body.max_concurrency)
 
 
+# ── NEURO Test Center & Verification Endpoints ──
+
+@v1_router.get("/test-center/suites")
+def v1_tc_suites():
+    from .test_center import SUITES, load_results
+    results = load_results()
+    return {
+        "suites": [
+            {**s, "result": results.get(s["id"])}
+            for s in SUITES
+        ]
+    }
+
+
+@v1_router.post("/test-center/run/{suite_id}")
+async def v1_tc_run(suite_id: str):
+    from .test_center import run_all_suites, run_suite
+    if suite_id == "all":
+        return {"results": await run_all_suites()}
+    try:
+        return {"result": await run_suite(suite_id)}
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@v1_router.get("/test-center/report")
+def v1_tc_report():
+    from .test_center import generate_markdown_report
+    md = generate_markdown_report()
+    return Response(
+        content=md,
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="neuro-verification-report.md"'},
+    )
+
+
 @v1_router.get("/ui/tasks/{task_id}/screenshot")
 def v1_ui_task_screenshot(task_id: str, user_key: str = "guest"):
     _load_ui_tasks_for_user(user_key)

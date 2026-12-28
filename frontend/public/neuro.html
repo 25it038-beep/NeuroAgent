@@ -163,7 +163,35 @@ settings(v){
     el.querySelectorAll('[data-k]').forEach(c=>c.onchange=async()=>{try{await send('settings',{permissions:{[c.dataset.k]:c.checked}},'PUT');$('#msg').textContent='Saved';}catch(x){c.checked=!c.checked;$('#msg').textContent=x.message}})});
 },
 workspace:(v,id)=>task(v,id,false),
-computer:(v,id)=>task(v,id,true)
+computer:(v,id)=>task(v,id,true),
+tests(v){
+  v.innerHTML=`<div class="wrap"><div class="row"><h1>Test Center</h1><span class="tools"><button class="primary" id="tc-all">Run All Tests</button><a href="/api/test-center/report" download="neuro-verification-report.md" style="padding:7px 12px;border:1px solid var(--line);border-radius:8px;background:var(--raise)">Download Report</a></span></div><p class="dim" id="tc-sum" style="margin-bottom:14px">Loading real test suites...</p><div id="tc-list" class="grid"></div></div>`;
+  const paint=data=>{
+    const suites=data.suites||[];
+    const counts={PASS:0,FAIL:0,BLOCKED:0,'NOT TESTED':0};
+    suites.forEach(s=>{const st=s.result?.status||'NOT TESTED';counts[st]=(counts[st]||0)+1});
+    $('#tc-sum').textContent=`PASS: ${counts.PASS} · FAIL: ${counts.FAIL} · BLOCKED: ${counts.BLOCKED} · NOT TESTED: ${counts['NOT TESTED']}`;
+    $('#tc-list').innerHTML=suites.map(s=>{
+      const r=s.result,st=r?.status||'NOT TESTED';
+      const cls=st==='PASS'?'completed':st==='FAIL'?'failed':st==='RUNNING'?'running':'dim';
+      const ev=(r?.evidence||[]).map(x=>`<div class="dim" style="font-size:12px;overflow-wrap:anywhere">${esc(x)}</div>`).join('');
+      const err=r?.error?`<div class="failed" style="font-size:12px">${esc(r.error)}</div>`:'';
+      return `<div class="card"><div class="row"><b>${esc(s.name)}</b><span class="${cls}">${esc(st)}</span></div><p class="dim" style="font-size:12px;margin:6px 0">${esc(s.description)}</p>${r?`<div class="dim" style="font-size:11px;margin-bottom:6px">${r.duration_ms}ms · ${esc(r.completed_at||'')}</div>`:''}${err}${ev}<div style="margin-top:10px"><button data-run="${esc(s.id)}">${r?'Retry':'Run'}</button></div></div>`;
+    }).join('');
+    $('#tc-list').querySelectorAll('[data-run]').forEach(btn=>btn.onclick=async()=>{
+      const sid=btn.dataset.run;btn.disabled=true;btn.textContent='Running...';
+      try{await send('test-center/run/'+encodeURIComponent(sid),{});loadTc()}
+      catch(e){alert(e.message);btn.disabled=false;btn.textContent='Retry'}
+    });
+  };
+  const loadTc=()=>get('test-center/suites').then(paint).catch(e=>$('#tc-sum').textContent=e.message);
+  $('#tc-all').onclick=async()=>{
+    const b=$('#tc-all');b.disabled=true;b.textContent='Running all...';
+    try{const d=await get('test-center/suites');for(const s of (d.suites||[])){b.textContent='Running '+s.category+'...';await send('test-center/run/'+encodeURIComponent(s.id),{});await loadTc()}}
+    catch(e){alert(e.message)}finally{b.disabled=false;b.textContent='Run All Tests'}
+  };
+  loadTc();
+}
 };
 
 function files(list,preview,a,tid){
@@ -230,7 +258,7 @@ function route(){
   seq++;clearTimeout(timer);
   const [page,...rest]=location.hash.slice(1).split('-'),name=views[page]?page:'home';
   const link=(k,l,i)=>`<a href="#${k}" class="${k===name?'on':''}" title="${l}" aria-label="${l}">${ic(i)}<span>${l}</span></a>`;
-  $('#nav').innerHTML=`<b>NEURO AI</b>${link('home','New task','square-pen')}${link('artifacts','Library','library')}<h4>My NEURO</h4>${link('workspace','Workspace','messages-square')}${link('computer','Computers','monitor')}${link('history','History','history')}${link('settings','Settings','settings')}<h4 class="x">Explore</h4>${['website','slides','video'].map(k=>`<button class="x" data-s="${k}">${ic(starters[k][0])}${{website:'Websites',slides:'Slides',video:'Video'}[k]}</button>`).join('')}<h4>Projects</h4>${link('projects','New project','folder-plus')}<h4 class="x">Tasks</h4><div id="recent" class="x"></div><small>Powered by HS AI Solutions</small>`;
+  $('#nav').innerHTML=`<b>NEURO AI</b>${link('home','New task','square-pen')}${link('artifacts','Library','library')}<h4>My NEURO</h4>${link('workspace','Workspace','messages-square')}${link('computer','Computers','monitor')}${link('tests','Test Center','flask-conical')}${link('history','History','history')}${link('settings','Settings','settings')}<h4 class="x">Explore</h4>${['website','slides','video'].map(k=>`<button class="x" data-s="${k}">${ic(starters[k][0])}${{website:'Websites',slides:'Slides',video:'Video'}[k]}</button>`).join('')}<h4>Projects</h4>${link('projects','New project','folder-plus')}<h4 class="x">Tasks</h4><div id="recent" class="x"></div><small>Powered by HS AI Solutions</small>`;
   $('#nav').querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>start(b.dataset.s));
   const n=seq,say=t=>{if(n===seq)$('#recent').innerHTML=t};
   if(!api)say('<p>Connect a backend to see tasks.</p>');
