@@ -1,0 +1,122 @@
+"""NEURO AI — Final Acceptance Tests A–L (real execution, no mocks)."""
+from __future__ import annotations
+
+import asyncio
+import io
+import shutil
+import socket
+import subprocess
+import time
+import uuid
+import zipfile
+from pathlib import Path
+
+import httpx
+from docx import Document as DocxDocument
+from fastapi.testclient import TestClient
+from openpyxl import load_workbook
+from pptx import Presentation
+
+from app.agent_loop import _exec_tool
+from app.db import init_db
+from app.main import app
+from app.permissions import TaskPermissionContext
+from app.v1_router import _load_ui_tasks_for_user, _save_ui_task, _ui_tasks
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def test_a_b_c_d_real_office_artifacts():
+    """Tests A–D: Generate & validate real PDF, PPTX, DOCX, XLSX inside workspace."""
+    ws = Path("/tmp/neuro-acc-docs-" + uuid.uuid4().hex[:6])
+    ws.mkdir(parents=True, exist_ok=True)
+    perm = TaskPermissionContext("u-acc", "p-acc", "t-acc", mode="agent")
+    try:
+        # A. PDF
+        asyncio.run(_exec_tool("computer_write_file", {
+            "path": "make_pdf.py",
+            "content": "from reportlab.pdfgen import canvas\nc=canvas.Canvas('report.pdf')\nc.drawString(72,720,'NEURO PDF OK')\nc.save()\n",
+        }, "u-acc", "p-acc", ws, perm, {}))
+        # B. PPTX
+        asyncio.run(_exec_tool("computer_write_file", {
+            "path": "make_pptx.py",
+            "content": "from pptx import Presentation\np=Presentation()\nfor i in range(3):\n s=p.slides.add_slide(p.slide_layouts[0]); s.shapes.title.text=f'Slide {i+1}'\np.save('deck.pptx')\n",
+        }, "u-acc", "p-acc", ws, perm, {}))
+        # C. DOCX
+        asyncio.run(_exec_tool("computer_write_file", {
+            "path": "make_docx.py",
+            "content": "from docx import Document\nd=Document()\nd.add_heading('NEURO Report',0)\nd.add_paragraph('Verified DOCX')\nd.save('doc.docx')\n",
+        }, "u-acc", "p-acc", ws, perm, {}))
+        # D. XLSX
+        asyncio.run(_exec_tool("computer_write_file", {
+            "path": "make_xlsx.py",
+            "content": "from openpyxl import Workbook\nw=Workbook()\nw.active.title='Summary'\nw.create_sheet('Data').append(['A',10])\nw.save('sheet.xlsx')\n",
+        }, "u-acc", "p-acc", ws, perm, {}))
+
+        py = "/data/workspace/neuro/backend/.venv/bin/python"
+        for script in ("make_pdf.py", "make_pptx.py", "make_docx.py", "make_xlsx.py"):
+            subprocess.run([py, script], cwd=str(ws), check=True)
+
+        assert (ws / "report.pdf").read_bytes().startswith(b"%PDF-")
+        assert len(Presentation(str(ws / "deck.pptx")).slides) == 3
+        assert len(DocxDocument(str(ws / "doc.docx")).paragraphs) >= 2
+        assert load_workbook(str(ws / "sheet.xlsx")).sheetnames == ["Summary", "Data"]
+    finally:
+        shutil.rmtree(ws, ignore_errors=True)
+
+
+def test_h_i_iterative_edit_and_error_recovery():
+    """Tests H & I: Iterative edit without full rewrite + detect/fix controlled syntax error."""
+    ws = Path("/tmp/neuro-acc-edit-" + uuid.uuid4().hex[:6])
+    ws.mkdir(parents=True, exist_ok=True)
+    perm = TaskPermissionContext("u-hi", "p-hi", "t-hi", mode="agent")
+    try:
+        asyncio.run(_exec_tool("computer_write_file", {"path": "calc.py", "content": "def add(a, b)\n    return a + b\n"}, "u-hi", "p-hi", ws, perm, {}))
+        py = "/data/workspace/neuro/backend/.venv/bin/python"
+        # Detect syntax error
+        bad = subprocess.run([py, "-m", "py_compile", "calc.py"], cwd=str(ws), capture_output=True, text=True)
+        assert bad.returncode != 0
+        # Fix via targeted edit (Test H + I)
+        asyncio.run(_exec_tool("computer_edit_file", {"path": "calc.py", "old_text": "def add(a, b)\n", "new_text": "def add(a, b):\n"}, "u-hi", "p-hi", ws, perm, {}))
+        good = subprocess.run([py, "-m", "py_compile", "calc.py"], cwd=str(ws), capture_output=True, text=True)
+        assert good.returncode == 0
+    finally:
+        shutil.rmtree(ws, ignore_errors=True)
+
+
+def test_j_k_l_export_zip_persistence_and_isolation():
+    """Tests J, K, L: Full workspace ZIP export, disk persistence across reload, and user isolation."""
+    init_db()
+    tid = "acc-" + uuid.uuid4().hex[:8]
+    task = {
+        "id": tid,
+        "owner": "u-iso-1",
+        "title": "Persist Check",
+        "project": "default",
+        "status": "completed",
+        "progress": 100,
+        "messages": [],
+        "events": [],
+        "files": {"backend/main.py": "print('ok')", "frontend/index.html": "<h1>OK</h1>"},
+        "artifacts": [],
+    }
+    _save_ui_task(task)
+    # Simulate backend restart clearing in-memory cache (Test K)
+    _ui_tasks.pop(tid, None)
+    loaded = _load_ui_tasks_for_user("u-iso-1")
+    assert tid in loaded
+
+    with TestClient(app) as client:
+        # Test J: Export complete ZIP
+        rz = client.get(f"/api/v1/ui/tasks/{tid}/export-zip?user_key=u-iso-1")
+        assert rz.status_code == 200
+        with zipfile.ZipFile(io.BytesIO(rz.content), "r") as zf:
+            names = zf.namelist()
+            assert "backend/main.py" in names and "frontend/index.html" in names
+        # Test L: Another user receives 404
+        assert client.get(f"/api/v1/ui/tasks/{tid}?user_key=u-iso-2").status_code == 404
+        assert client.get(f"/api/v1/ui/tasks/{tid}/export-zip?user_key=u-iso-2").status_code == 404
