@@ -54,6 +54,34 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "computer_edit_file",
+            "description": "Replace an exact target text block inside an existing workspace file.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                    "old_text": {"type": "string"},
+                    "new_text": {"type": "string"},
+                },
+                "required": ["path", "old_text", "new_text"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "computer_move_file",
+            "description": "Move or rename a file or folder inside the project workspace.",
+            "parameters": {
+                "type": "object",
+                "properties": {"src": {"type": "string"}, "dst": {"type": "string"}},
+                "required": ["src", "dst"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "computer_read_file",
             "description": "Read a file inside the project workspace.",
             "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]},
@@ -202,6 +230,20 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
             "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]},
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "research_wide",
+            "description": "Run parallel web research across multiple URLs or entities concurrently and return deduplicated structured findings.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "urls": {"type": "array", "items": {"type": "string"}, "description": "Up to 10 URLs to inspect in parallel."},
+                },
+                "required": ["urls"],
+            },
+        },
+    },
 ]
 
 
@@ -288,6 +330,58 @@ async def _exec_tool(
         content = str(args["content"])
         target.write_text(content, encoding="utf-8")
         return {"written": str(target.relative_to(ws_root)).replace("\\", "/"), "bytes": len(content.encode("utf-8"))}, None
+
+    if name == "computer_edit_file":
+        perm.require(Permission.WRITE_PROJECT_FILES, ActionCategory.ROUTINE)
+        target = _safe_path(ws_root, str(args["path"]))
+        if not target.exists():
+            return {"error": "File not found"}, None
+        text = target.read_text(encoding="utf-8", errors="replace")
+        old_t = str(args["old_text"])
+        new_t = str(args["new_text"])
+        if old_t not in text:
+            return {"error": "old_text not found in file"}, None
+        updated = text.replace(old_t, new_t, 1)
+        target.write_text(updated, encoding="utf-8")
+        return {"edited": str(target.relative_to(ws_root)).replace("\\", "/"), "bytes": len(updated.encode("utf-8"))}, None
+
+    if name == "computer_move_file":
+        perm.require(Permission.WRITE_PROJECT_FILES, ActionCategory.ROUTINE)
+        src_p = _safe_path(ws_root, str(args["src"]))
+        dst_p = _safe_path(ws_root, str(args["dst"]))
+        if not src_p.exists():
+            return {"error": "Source path not found"}, None
+        dst_p.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(src_p), str(dst_p))
+        return {"moved": f"{args['src']} -> {args['dst']}"}, None
+
+    if name == "research_wide":
+        perm.require(Permission.BROWSER_NAVIGATION, ActionCategory.ROUTINE)
+        urls = [str(u).strip() for u in (args.get("urls") or []) if str(u).strip().startswith(("http://", "https://"))][:10]
+        if not urls:
+            return {"error": "Provide at least one valid http(s) URL"}, None
+
+        async def _inspect_one(u: str) -> dict[str, Any]:
+            sid = None
+            try:
+                sess = await create_browser_session(user_key, u)
+                sid = sess["session_id"]
+                return {
+                    "url": sess.get("url", u),
+                    "title": sess.get("title", ""),
+                    "excerpt": isolate_untrusted_content(str(sess.get("text_preview", ""))[:1200], source=u),
+                }
+            except Exception as exc:
+                return {"url": u, "error": str(exc)}
+            finally:
+                if sid:
+                    try:
+                        await close_browser_session(user_key, sid)
+                    except Exception:
+                        pass
+
+        results = await asyncio.gather(*[_inspect_one(u) for u in urls])
+        return {"count": len(results), "results": results}, None
 
     if name == "computer_read_file":
         perm.require(Permission.READ_FILES, ActionCategory.ROUTINE)

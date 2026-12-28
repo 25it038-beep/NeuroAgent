@@ -213,3 +213,40 @@ def test_5_and_6_interrupt_resume_and_isolation():
         assert client.get(f"/api/projects/{pid}", headers=h2).status_code == 404
         assert client.get(f"/api/projects/{pid}/file?path=secret.txt", headers=h2).status_code == 404
         assert client.get(f"/api/exports/download/{exp['id']}", headers=h2).status_code == 404
+
+
+def test_7_edit_move_skills_knowledge_and_wide_research():
+    """Verify computer_edit_file, computer_move_file, skills CRUD, project knowledge, and wide research."""
+    from app.agent_loop import _exec_tool
+    from app.permissions import TaskPermissionContext
+
+    ws = Path("/tmp/neuro-test7-" + uuid.uuid4().hex[:6])
+    ws.mkdir(parents=True, exist_ok=True)
+    try:
+        perm = TaskPermissionContext(user_id="u-t7", project_id="p-t7", task_id="t7", mode="agent")
+        asyncio.run(_exec_tool("computer_write_file", {"path": "app.txt", "content": "hello world"}, "u-t7", "p-t7", ws, perm, {}))
+        ed, _ = asyncio.run(_exec_tool("computer_edit_file", {"path": "app.txt", "old_text": "world", "new_text": "NEURO"}, "u-t7", "p-t7", ws, perm, {}))
+        assert ed["edited"] == "app.txt"
+        assert (ws / "app.txt").read_text() == "hello NEURO"
+        mv, _ = asyncio.run(_exec_tool("computer_move_file", {"src": "app.txt", "dst": "src/app.txt"}, "u-t7", "p-t7", ws, perm, {}))
+        assert (ws / "src" / "app.txt").exists()
+    finally:
+        shutil.rmtree(ws, ignore_errors=True)
+
+    init_db()
+    with TestClient(app) as client:
+        u = _auth_user(client, "sk")
+        h = {"Authorization": f"Bearer {u['access_token']}"}
+        sk = client.post("/api/v1/skills", json={"name": "Tech Report", "description": "PDF+DOCX", "instructions": "Always cite sources"}, headers=h)
+        assert sk.status_code == 201
+        sid = sk.json()["id"]
+        assert any(s["id"] == sid for s in client.get("/api/v1/skills", headers=h).json()["skills"])
+        assert client.delete(f"/api/v1/skills/{sid}", headers=h).status_code == 200
+
+        kn = client.post("/api/v1/projects/p1/knowledge", json={"instructions": "Use FastAPI", "notes": ["SQLite"]}, headers=h)
+        assert kn.status_code == 200
+        assert client.get("/api/v1/projects/p1/knowledge", headers=h).json()["instructions"] == "Use FastAPI"
+
+        wr = client.post("/api/v1/research/wide", json={"urls": ["https://example.com", "https://www.iana.org/domains/reserved"]}, headers=h)
+        assert wr.status_code == 200
+        assert wr.json()["count"] == 2

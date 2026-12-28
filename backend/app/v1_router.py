@@ -570,3 +570,91 @@ def v1_download_published_artifact(artifact_id: str, filename: str):
     if not target.exists() or not target.is_file():
         raise HTTPException(status_code=404, detail="Published artifact not found")
     return FileResponse(path=target, filename=clean_name, media_type="application/octet-stream")
+
+
+# ── Phase 2 & 4: Wide Research, Agent Skills, and Project Persistent Knowledge ──
+
+class WideResearchReq(BaseModel):
+    urls: list[str] = Field(min_length=1, max_length=10)
+
+
+@v1_router.post("/research/wide")
+async def v1_wide_research(body: WideResearchReq, user: dict = Depends(get_current_user)):
+    from .agent_loop import _exec_tool
+    from .permissions import TaskPermissionContext
+    ws_root = (get_settings().DATA_DIR / "workspaces" / str(user["id"]) / "wide-research").resolve()
+    ws_root.mkdir(parents=True, exist_ok=True)
+    perm = TaskPermissionContext(user_id=str(user["id"]), project_id="wide-research", task_id=uuid.uuid4().hex[:8], mode="agent")
+    res, _ = await _exec_tool("research_wide", {"urls": body.urls}, str(user["id"]), "wide-research", ws_root, perm, {})
+    return res
+
+
+class SkillReq(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    description: str = Field(default="", max_length=400)
+    instructions: str = Field(min_length=1, max_length=8000)
+
+
+def _skills_file(user_id: str) -> Path:
+    p = (get_settings().DATA_DIR / "skills" / f"{user_id}.json").resolve()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+@v1_router.get("/skills")
+def v1_list_skills(user: dict = Depends(get_current_user)):
+    sf = _skills_file(str(user["id"]))
+    if not sf.exists():
+        return {"skills": []}
+    return {"skills": json.loads(sf.read_text("utf-8"))}
+
+
+@v1_router.post("/skills", status_code=201)
+def v1_create_skill(body: SkillReq, user: dict = Depends(get_current_user)):
+    sf = _skills_file(str(user["id"]))
+    skills = json.loads(sf.read_text("utf-8")) if sf.exists() else []
+    item = {"id": uuid.uuid4().hex[:10], "name": body.name, "description": body.description, "instructions": body.instructions}
+    skills.append(item)
+    sf.write_text(json.dumps(skills, indent=2), "utf-8")
+    return item
+
+
+@v1_router.delete("/skills/{skill_id}")
+def v1_delete_skill(skill_id: str, user: dict = Depends(get_current_user)):
+    sf = _skills_file(str(user["id"]))
+    if not sf.exists():
+        raise HTTPException(status_code=404, detail="Skill not found")
+    skills = json.loads(sf.read_text("utf-8"))
+    new_skills = [s for s in skills if s.get("id") != skill_id]
+    if len(new_skills) == len(skills):
+        raise HTTPException(status_code=404, detail="Skill not found")
+    sf.write_text(json.dumps(new_skills, indent=2), "utf-8")
+    return {"deleted": skill_id}
+
+
+class KnowledgeReq(BaseModel):
+    instructions: str = Field(default="", max_length=12000)
+    notes: list[str] = Field(default_factory=list)
+
+
+def _knowledge_file(user_id: str, project_id: str) -> Path:
+    clean_pid = "".join(c for c in project_id if c.isalnum() or c in "-_")[:60] or "default"
+    p = (get_settings().DATA_DIR / "knowledge" / str(user_id) / f"{clean_pid}.json").resolve()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+@v1_router.get("/projects/{project_id}/knowledge")
+def v1_get_knowledge(project_id: str, user: dict = Depends(get_current_user)):
+    kf = _knowledge_file(str(user["id"]), project_id)
+    if not kf.exists():
+        return {"project_id": project_id, "instructions": "", "notes": []}
+    return json.loads(kf.read_text("utf-8"))
+
+
+@v1_router.post("/projects/{project_id}/knowledge")
+def v1_save_knowledge(project_id: str, body: KnowledgeReq, user: dict = Depends(get_current_user)):
+    kf = _knowledge_file(str(user["id"]), project_id)
+    data = {"project_id": project_id, "instructions": body.instructions, "notes": body.notes[:50]}
+    kf.write_text(json.dumps(data, indent=2), "utf-8")
+    return data
