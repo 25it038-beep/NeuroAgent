@@ -244,6 +244,42 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "data_analyze",
+            "description": "Analyze a CSV, XLSX, or JSON dataset in the workspace using pandas/numpy and optionally render a PNG chart.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                    "chart_path": {"type": "string", "description": "Optional output PNG path for summary bar chart."},
+                    "label_col": {"type": "string"},
+                    "value_col": {"type": "string"},
+                },
+                "required": ["path"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "design_generate_asset",
+            "description": "Create a real high-resolution SVG and/or PNG graphic design asset (poster, banner, infographic, card) in the workspace.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "Output .svg or .png path"},
+                    "title": {"type": "string"},
+                    "subtitle": {"type": "string"},
+                    "bullets": {"type": "array", "items": {"type": "string"}},
+                    "width": {"type": "integer"},
+                    "height": {"type": "integer"},
+                },
+                "required": ["path", "title"],
+            },
+        },
+    },
 ]
 
 
@@ -382,6 +418,91 @@ async def _exec_tool(
 
         results = await asyncio.gather(*[_inspect_one(u) for u in urls])
         return {"count": len(results), "results": results}, None
+
+    if name == "data_analyze":
+        perm.require(Permission.READ_FILES, ActionCategory.ROUTINE)
+        target = _safe_path(ws_root, str(args["path"]))
+        if not target.exists():
+            return {"error": "Dataset file not found"}, None
+        import pandas as pd
+
+        ext = target.suffix.lower()
+        if ext == ".csv":
+            df = pd.read_csv(target)
+        elif ext in (".xlsx", ".xls"):
+            df = pd.read_excel(target)
+        elif ext == ".json":
+            df = pd.read_json(target)
+        else:
+            return {"error": f"Unsupported dataset format: {ext}"}, None
+
+        summary: dict[str, Any] = {
+            "rows": int(df.shape[0]),
+            "columns": list(df.columns.astype(str)),
+            "missing_counts": {str(k): int(v) for k, v in df.isna().sum().items()},
+            "numeric_summary": json.loads(df.describe(include="number").round(4).to_json()) if not df.select_dtypes(include="number").empty else {},
+        }
+        chart_rel = str(args.get("chart_path", "")).strip()
+        if chart_rel:
+            perm.require(Permission.WRITE_PROJECT_FILES, ActionCategory.ROUTINE)
+            from PIL import Image, ImageDraw
+            out_p = _safe_path(ws_root, chart_rel)
+            out_p.parent.mkdir(parents=True, exist_ok=True)
+            num_cols = list(df.select_dtypes(include="number").columns)
+            val_col = args.get("value_col") if args.get("value_col") in df.columns else (num_cols[0] if num_cols else None)
+            lbl_col = args.get("label_col") if args.get("label_col") in df.columns else df.columns[0]
+            img = Image.new("RGB", (900, 500), (18, 17, 23))
+            draw = ImageDraw.Draw(img)
+            draw.text((32, 20), f"NEURO Data Analysis: {target.name}", fill=(216, 194, 154))
+            if val_col:
+                sample = df[[lbl_col, val_col]].dropna().head(10)
+                max_v = max(float(sample[val_col].max()), 1.0)
+                for idx, (_, row) in enumerate(sample.iterrows()):
+                    y = 70 + idx * 38
+                    bar_w = int((max(float(row[val_col]), 0.0) / max_v) * 520)
+                    draw.text((32, y + 4), str(row[lbl_col])[:18], fill=(236, 233, 228))
+                    draw.rectangle([220, y, 220 + bar_w, y + 24], fill=(156, 140, 196))
+                    draw.text((230 + bar_w, y + 4), f"{row[val_col]}", fill=(216, 194, 154))
+            img.save(str(out_p), format="PNG")
+            summary["chart_written"] = str(out_p.relative_to(ws_root)).replace("\\", "/")
+        return summary, None
+
+    if name == "design_generate_asset":
+        perm.require(Permission.WRITE_PROJECT_FILES, ActionCategory.ROUTINE)
+        out_p = _safe_path(ws_root, str(args["path"]))
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        w = max(320, min(int(args.get("width", 1200)), 2400))
+        h = max(240, min(int(args.get("height", 675)), 2400))
+        title = str(args.get("title", "NEURO Design"))[:80]
+        subtitle = str(args.get("subtitle", "Powered by HS AI Solutions"))[:140]
+        bullets = [str(b)[:100] for b in (args.get("bullets") or [])][:6]
+
+        if out_p.suffix.lower() == ".svg":
+            import html
+            bullet_svg = "".join(
+                f'<text x="72" y="{280 + i * 48}" fill="#ece9e4" font-family="sans-serif" font-size="24">• {html.escape(b)}</text>'
+                for i, b in enumerate(bullets)
+            )
+            svg = (
+                f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">'
+                f'<rect width="{w}" height="{h}" fill="#121117"/>'
+                f'<rect x="36" y="36" width="{w-72}" height="{h-72}" rx="20" fill="#19181f" stroke="#d8c29a" stroke-width="2"/>'
+                f'<text x="72" y="130" fill="#d8c29a" font-family="sans-serif" font-size="44" font-weight="600">{html.escape(title)}</text>'
+                f'<text x="72" y="185" fill="#9d99a6" font-family="sans-serif" font-size="24">{html.escape(subtitle)}</text>'
+                f'{bullet_svg}</svg>'
+            )
+            out_p.write_text(svg, encoding="utf-8")
+        else:
+            from PIL import Image, ImageDraw
+            img = Image.new("RGB", (w, h), (18, 17, 23))
+            draw = ImageDraw.Draw(img)
+            draw.rounded_rectangle([36, 36, w - 36, h - 36], radius=20, fill=(25, 24, 31), outline=(216, 194, 154), width=2)
+            draw.text((72, 96), title, fill=(216, 194, 154))
+            draw.text((72, 150), subtitle, fill=(157, 153, 166))
+            for i, b in enumerate(bullets):
+                draw.text((72, 230 + i * 44), f"* {b}", fill=(236, 233, 228))
+            img.save(str(out_p), format="PNG")
+        return {"asset_written": str(out_p.relative_to(ws_root)).replace("\\", "/"), "bytes": out_p.stat().st_size}, None
 
     if name == "computer_read_file":
         perm.require(Permission.READ_FILES, ActionCategory.ROUTINE)

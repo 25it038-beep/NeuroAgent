@@ -250,3 +250,40 @@ def test_7_edit_move_skills_knowledge_and_wide_research():
         wr = client.post("/api/v1/research/wide", json={"urls": ["https://example.com", "https://www.iana.org/domains/reserved"]}, headers=h)
         assert wr.status_code == 200
         assert wr.json()["count"] == 2
+
+
+def test_8_data_analysis_design_and_connectors():
+    """Verify pandas data_analyze + PNG chart, SVG/PNG design_generate_asset, and custom connectors registry."""
+    from app.agent_loop import _exec_tool
+    from app.permissions import TaskPermissionContext
+
+    ws = Path("/tmp/neuro-test8-" + uuid.uuid4().hex[:6])
+    ws.mkdir(parents=True, exist_ok=True)
+    try:
+        perm = TaskPermissionContext(user_id="u-t8", project_id="p-t8", task_id="t8", mode="agent")
+        (ws / "sales.csv").write_text("region,revenue\nNorth,1200\nSouth,1850\nWest,950\n", encoding="utf-8")
+        da, _ = asyncio.run(_exec_tool("data_analyze", {"path": "sales.csv", "chart_path": "chart.png"}, "u-t8", "p-t8", ws, perm, {}))
+        assert da["rows"] == 3
+        assert (ws / "chart.png").read_bytes().startswith(b"\x89PNG")
+
+        svg_res, _ = asyncio.run(_exec_tool("design_generate_asset", {"path": "banner.svg", "title": "NEURO Launch", "bullets": ["Fast", "Autonomous"]}, "u-t8", "p-t8", ws, perm, {}))
+        assert "<svg" in (ws / "banner.svg").read_text(encoding="utf-8")
+        assert svg_res["bytes"] > 100
+
+        png_res, _ = asyncio.run(_exec_tool("design_generate_asset", {"path": "card.png", "title": "NEURO Card"}, "u-t8", "p-t8", ws, perm, {}))
+        assert (ws / "card.png").read_bytes().startswith(b"\x89PNG")
+        assert png_res["bytes"] > 100
+    finally:
+        shutil.rmtree(ws, ignore_errors=True)
+
+    init_db()
+    with TestClient(app) as client:
+        u = _auth_user(client, "conn")
+        h = {"Authorization": f"Bearer {u['access_token']}"}
+        c = client.post("/api/v1/connectors", json={"name": "GitHub MCP", "kind": "mcp", "endpoint": "https://api.github.com", "api_key": "secret123"}, headers=h)
+        assert c.status_code == 201
+        assert "api_key" not in c.json() and c.json()["has_key"] is True
+        cid = c.json()["id"]
+        listed = client.get("/api/v1/connectors", headers=h).json()["connectors"]
+        assert any(x["id"] == cid and "api_key" not in x for x in listed)
+        assert client.delete(f"/api/v1/connectors/{cid}", headers=h).status_code == 200

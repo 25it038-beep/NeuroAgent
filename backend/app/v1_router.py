@@ -658,3 +658,62 @@ def v1_save_knowledge(project_id: str, body: KnowledgeReq, user: dict = Depends(
     data = {"project_id": project_id, "instructions": body.instructions, "notes": body.notes[:50]}
     kf.write_text(json.dumps(data, indent=2), "utf-8")
     return data
+
+
+# ── Phase 4: Custom Connectors & MCP Registry ──
+
+class ConnectorReq(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    kind: str = Field(default="mcp", pattern="^(mcp|rest|oauth)$")
+    endpoint: str = Field(min_length=8, max_length=300)
+    api_key: str = Field(default="", max_length=300)
+
+
+def _connectors_file(user_id: str) -> Path:
+    p = (get_settings().DATA_DIR / "connectors" / f"{user_id}.json").resolve()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+@v1_router.get("/connectors")
+def v1_list_connectors(user: dict = Depends(get_current_user)):
+    cf = _connectors_file(str(user["id"]))
+    items = json.loads(cf.read_text("utf-8")) if cf.exists() else []
+    # Never return raw secrets
+    return {
+        "connectors": [
+            {k: v for k, v in c.items() if k != "api_key"} | {"has_key": bool(c.get("api_key"))}
+            for c in items
+        ]
+    }
+
+
+@v1_router.post("/connectors", status_code=201)
+def v1_add_connector(body: ConnectorReq, user: dict = Depends(get_current_user)):
+    if not body.endpoint.startswith(("https://", "http://")):
+        raise HTTPException(status_code=400, detail="Endpoint must start with http:// or https://")
+    cf = _connectors_file(str(user["id"]))
+    items = json.loads(cf.read_text("utf-8")) if cf.exists() else []
+    entry = {
+        "id": uuid.uuid4().hex[:10],
+        "name": body.name,
+        "kind": body.kind,
+        "endpoint": body.endpoint,
+        "api_key": body.api_key,
+    }
+    items.append(entry)
+    cf.write_text(json.dumps(items, indent=2), "utf-8")
+    return {k: v for k, v in entry.items() if k != "api_key"} | {"has_key": bool(body.api_key)}
+
+
+@v1_router.delete("/connectors/{connector_id}")
+def v1_delete_connector(connector_id: str, user: dict = Depends(get_current_user)):
+    cf = _connectors_file(str(user["id"]))
+    if not cf.exists():
+        raise HTTPException(status_code=404, detail="Connector not found")
+    items = json.loads(cf.read_text("utf-8"))
+    kept = [c for c in items if c.get("id") != connector_id]
+    if len(kept) == len(items):
+        raise HTTPException(status_code=404, detail="Connector not found")
+    cf.write_text(json.dumps(kept, indent=2), "utf-8")
+    return {"deleted": connector_id}
