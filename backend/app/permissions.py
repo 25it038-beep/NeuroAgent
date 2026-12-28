@@ -36,6 +36,7 @@ MODE_DEFAULT_PERMISSIONS: dict[str, set[Permission]] = {
         Permission.BROWSER_NAVIGATION,
         Permission.BROWSER_INTERACTION,
         Permission.NETWORK_ACCESS,
+        Permission.INSTALL_DEPENDENCIES,
     },
     "build": {
         Permission.READ_FILES,
