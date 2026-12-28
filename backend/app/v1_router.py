@@ -717,3 +717,26 @@ def v1_delete_connector(connector_id: str, user: dict = Depends(get_current_user
         raise HTTPException(status_code=404, detail="Connector not found")
     cf.write_text(json.dumps(kept, indent=2), "utf-8")
     return {"deleted": connector_id}
+
+
+from fastapi import Request
+from fastapi.responses import Response
+import httpx as _httpx
+
+
+@v1_router.api_route("/preview/{port}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])
+@v1_router.api_route("/preview/{port}/{subpath:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])
+async def v1_preview_proxy(port: int, request: Request, subpath: str = ""):
+    if port < 3001 or port > 65000 or port in {5432, 6379, 8000}:
+        raise HTTPException(status_code=400, detail="Invalid application preview port")
+    qs = f"?{request.url.query}" if request.url.query else ""
+    target = f"http://127.0.0.1:{port}/{subpath}{qs}"
+    body = await request.body()
+    headers = {k: v for k, v in request.headers.items() if k.lower() not in {"host", "content-length", "connection"}}
+    try:
+        async with _httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
+            resp = await client.request(request.method, target, content=body or None, headers=headers)
+        resp_headers = {k: v for k, v in resp.headers.items() if k.lower() not in {"content-encoding", "transfer-encoding", "connection"}}
+        return Response(content=resp.content, status_code=resp.status_code, headers=resp_headers)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Preview app on port {port} unreachable: {exc}")

@@ -556,6 +556,7 @@ async def _exec_tool(
 
     if name == "computer_run_process":
         perm.require(Permission.EXECUTE_COMMANDS, ActionCategory.ROUTINE)
+        import re
         cmd = str(args.get("command", "")).strip()
         pid = uuid.uuid4().hex[:8]
         log_path = ws_root / f".proc_{pid}.log"
@@ -565,8 +566,14 @@ async def _exec_tool(
         f_log = open(log_path, "w")
         proc = subprocess.Popen(["/bin/sh", "-c", cmd], cwd=str(ws_root), env=safe_env, stdout=f_log, stderr=subprocess.STDOUT)
         _processes[pid] = {"proc": proc, "log": log_path, "file": f_log, "cmd": cmd}
-        await asyncio.sleep(1.0)
-        return {"process_id": pid, "running": proc.poll() is None, "returncode": proc.poll()}, None
+        await asyncio.sleep(1.2)
+        m_port = re.search(r"(?:--port[=\s]+|-p\s+|PORT=|127\.0\.0\.1:|localhost:)(\d{4,5})", cmd)
+        port_num = int(m_port.group(1)) if m_port else None
+        res_p: dict[str, Any] = {"process_id": pid, "running": proc.poll() is None, "returncode": proc.poll()}
+        if port_num and 3001 <= port_num <= 65000:
+            res_p["preview_url"] = f"/api/preview/{port_num}/"
+            res_p["port"] = port_num
+        return res_p, None
 
     if name == "computer_get_process_status":
         perm.require(Permission.EXECUTE_COMMANDS, ActionCategory.ROUTINE)
@@ -768,6 +775,9 @@ async def run_autonomous_agent_stream(
                     if tname == "computer_write_file" and "written" in result:
                         yield sse({"type": "file", "name": result["written"], "content": str(targs.get("content", ""))})
                         yield sse({"type": "message", "text": f"Created file `{result['written']}` ({result['bytes']} bytes)"})
+                    if tname == "computer_run_process" and result.get("preview_url"):
+                        yield sse({"type": "preview_url", "port": result.get("port"), "url": result["preview_url"]})
+                        yield sse({"type": "message", "text": f"Live app server running → {result['preview_url']}"})
                     if tname == "computer_execute_command":
                         out = (result.get("stdout") or "").strip()
                         err = (result.get("stderr") or "").strip()

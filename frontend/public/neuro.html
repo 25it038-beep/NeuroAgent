@@ -148,7 +148,15 @@ function open(p){
   };
   const show=name=>{tab=name;
     [...tabs.children].forEach(b=>b.classList.toggle('on',b.textContent===name));
-    if(name==='Preview'){const f=el('iframe',{title:'Preview'});f.sandbox='allow-scripts';f.srcdoc=p.files['index.html']||'<p style="font-family:sans-serif">Nothing to preview. Add HTML in the Code tab.</p>';view.replaceChildren(f)}
+    if(name==='Preview'){
+      if(p.previewUrl){
+        const f=el('iframe',{title:'Live App Preview',src:p.previewUrl,style:'flex:1;width:100%;border:0;background:#fff;border-radius:8px'});
+        const bar=el('div',{className:'row',style:'margin-bottom:8px'},el('small',{className:'mute',textContent:'Live VM App: '+p.previewUrl}),btn('Refresh',()=>{f.src=p.previewUrl}),btn('Open Tab',()=>window.open(p.previewUrl,'_blank'),'go'));
+        view.replaceChildren(el('div',{style:'display:flex;flex-direction:column;height:100%'},bar,f));
+      }else{
+        const f=el('iframe',{title:'Preview'});f.sandbox='allow-scripts';f.srcdoc=p.files['index.html']||'<p style="font-family:sans-serif">Nothing to preview yet. Ask NEURO to build an app or add HTML in the Code tab.</p>';view.replaceChildren(f);
+      }
+    }
     else if(name==='Code'){
       const names=Object.keys(p.files);if(!names.includes(activeFile))activeFile=names[0]||'index.html';
       const sel=el('select',{onchange:e=>{activeFile=e.target.value;show('Code')}},...names.map(n=>el('option',{value:n,textContent:n,selected:n===activeFile})));
@@ -183,7 +191,7 @@ function open(p){
   };
   ['Preview','Code','Files','Terminal','Browser','Logs'].forEach(n=>tabs.append(btn(n,()=>show(n))));
   tabs.append(btn('Toggle chat',()=>work.classList.toggle('collapsed')));
-  work.append(el('section',{className:'chat'},el('div',{className:'row'},btn('Back',()=>go('Overview')),el('small',{id:'status',className:'mute'})),el('div',{id:'log'}),el('div',{className:'row'},input,btn('Send',send))),el('section',{className:'env'},tabs,view));
+  work.append(el('section',{className:'chat'},el('div',{className:'row'},btn('Back',()=>go('Overview')),el('small',{id:'status',className:'mute'}),btn('Stop',()=>{if(p.abort){p.abort.abort();p.status='Cancelled';add(p,'n','Stopped by user.');paint(p)}})),el('div',{id:'log'}),el('div',{className:'row'},input,btn('Send',send))),el('section',{className:'env'},tabs,view));
   $('#main').replaceChildren(work);
   p.showFile=f=>{activeFile=f;show('Code')};work.refresh=()=>show(tab);
   paint(p);show(p.mode==='Build'?'Code':'Preview');
@@ -199,10 +207,10 @@ function add(p,who,text){p.log.push({who,text});p.at=Date.now();persist();paint(
 // Events: message{text}, status{status}, file{name,content}, approval{id,text}
 async function run(p,prompt){
   if(!api){p.status='Pending';return add(p,'n','NEURO is not connected, so this task has not run. Add your server address in Settings, then send it again.')}
-  p.status='Running';paint(p);
+  p.status='Running';p.abort=new AbortController();paint(p);
   try{
     const body=new FormData();body.append('task',JSON.stringify({id:p.id,prompt,mode:p.mode,level:p.level,files:p.files}));files.forEach(f=>body.append('uploads',f));
-    const res=await fetch(api+'/tasks',{method:'POST',body,credentials:'include'});
+    const res=await fetch(api+'/tasks',{method:'POST',body,credentials:'include',signal:p.abort.signal});
     if(!res.ok)throw Error('Server returned '+res.status);
     const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();let buf='';
     for(;;){const{value,done}=await reader.read();if(done)break;
@@ -216,6 +224,7 @@ function handle(p,e){
   if(e.type==='message')add(p,'n',e.text);
   if(e.type==='status'){p.status=e.status;paint(p)}
   if(e.type==='file'){p.files[e.name]=e.content;persist();if(current===p&&p.showFile)p.showFile(e.name)}
+  if(e.type==='preview_url'){p.previewUrl=e.url;persist();if(current===p)$('.work')?.refresh()}
   if(e.type==='artifact'){p.artifacts=p.artifacts||[];p.artifacts.push(e.artifact);persist();$('#log')?.append(el('div',{className:'row',style:'margin:8px 0'},btn('Download '+e.artifact.filename+' ('+e.artifact.size_bytes+' B)',()=>window.open(e.artifact.download_url,'_blank'),'go')))}
   if(e.type==='approval'){p.status='Awaiting approval';p.approval=e.id;add(p,'n',e.text)}
 }
