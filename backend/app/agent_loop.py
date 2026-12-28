@@ -552,16 +552,20 @@ async def _exec_tool(
                     "action": "query",
                     "generator": "search",
                     "gsrnamespace": "6",
-                    "gsrsearch": f"{q} filetype:bitmap",
-                    "gsrlimit": str(lim),
+                    "gsrsearch": q,
+                    "gsrlimit": str(lim * 2),
                     "prop": "imageinfo",
-                    "iiprop": "url|size|extmetadata",
+                    "iiprop": "url|size|mime|extmetadata",
                     "format": "json",
                 },
             )
             pages = (r.json().get("query") or {}).get("pages") or {}
             for page in pages.values():
+                if len(results) >= lim:
+                    break
                 ii = (page.get("imageinfo") or [{}])[0]
+                if not str(ii.get("mime", "")).startswith("image/"):
+                    continue
                 meta = ii.get("extmetadata") or {}
                 url = ii.get("url", "")
                 if not url:
