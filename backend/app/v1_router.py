@@ -1143,15 +1143,28 @@ async def v1_ui_preview_task_html(task_id: str, request: Request, subpath: str =
             rel = cand_key
 
     def _with_base(html_str: str) -> str:
-        if "<base " in html_str.lower():
-            return html_str
-        base_tag = f'<base href="/api/tasks/{task_id}/preview/">'
-        if "<head>" in html_str:
-            return html_str.replace("<head>", f"<head>{base_tag}", 1)
-        if "<head " in html_str.lower():
-            import re
-            return re.sub(r"(<head[^>]*>)", rf"\1{base_tag}", html_str, count=1, flags=re.IGNORECASE)
-        return base_tag + html_str
+        import re
+        prefix = f"/api/tasks/{task_id}/preview/"
+        # Rewrite root-absolute asset URLs (href="/styles.css", src="/app.js") while leaving //cdn... and /api/tasks/... intact
+        html_str = re.sub(
+            r'((?:href|src)=["\'])/(?!/)((?!api/tasks/)[^"\']*)',
+            rf'\1{prefix}\2',
+            html_str,
+            flags=re.IGNORECASE,
+        )
+        if "<base " not in html_str.lower():
+            base_tag = f'<base href="{prefix}">'
+            if "<head>" in html_str:
+                html_str = html_str.replace("<head>", f"<head>{base_tag}", 1)
+            elif "<head " in html_str.lower():
+                html_str = re.sub(r"(<head[^>]*>)", rf"\1{base_tag}", html_str, count=1, flags=re.IGNORECASE)
+            else:
+                html_str = base_tag + html_str
+        return html_str
+
+    def _rewrite_js(js_str: str) -> str:
+        prefix = f"/api/tasks/{task_id}/preview/api/"
+        return js_str.replace("'/api/", f"'{prefix}").replace('"/api/', f'"{prefix}').replace("`/api/", f"`{prefix}")
 
     # Serve from disk first (for binary assets like PNG/SVG/fonts), then tracked files dict
     disk_p = (ws_root / rel).resolve()
@@ -1159,11 +1172,15 @@ async def v1_ui_preview_task_html(task_id: str, request: Request, subpath: str =
         mime, _ = mimetypes.guess_type(disk_p.name)
         if disk_p.suffix.lower() == ".html":
             return Response(content=_with_base(disk_p.read_text("utf-8", errors="replace")), media_type="text/html; charset=utf-8")
+        if disk_p.suffix.lower() == ".js":
+            return Response(content=_rewrite_js(disk_p.read_text("utf-8", errors="replace")), media_type="application/javascript; charset=utf-8")
         return FileResponse(path=disk_p, media_type=mime or "application/octet-stream")
     if rel in files:
         mime, _ = mimetypes.guess_type(rel)
         if rel.lower().endswith(".html"):
             return Response(content=_with_base(files[rel]), media_type="text/html; charset=utf-8")
+        if rel.lower().endswith(".js"):
+            return Response(content=_rewrite_js(files[rel]), media_type="application/javascript; charset=utf-8")
         return Response(content=files[rel], media_type=mime or "text/plain; charset=utf-8")
     raise HTTPException(status_code=404, detail=f"Preview asset not found: {rel}")
 
