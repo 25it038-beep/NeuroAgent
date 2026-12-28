@@ -117,6 +117,54 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "computer_delete_file",
+            "description": "Delete a file inside the project workspace (requires explicit confirmed=true).",
+            "parameters": {
+                "type": "object",
+                "properties": {"path": {"type": "string"}, "confirmed": {"type": "boolean"}},
+                "required": ["path", "confirmed"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "computer_get_terminal_output",
+            "description": "Return the recent terminal stdout/stderr log for a process_id.",
+            "parameters": {"type": "object", "properties": {"process_id": {"type": "string"}}, "required": ["process_id"]},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "computer_browser_inspect",
+            "description": "Inspect the current browser page text and console state (wrapped as untrusted content).",
+            "parameters": {"type": "object", "properties": {}, "required": []},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "computer_browser_click",
+            "description": "Click coordinates (x, y) on the current browser page.",
+            "parameters": {
+                "type": "object",
+                "properties": {"x": {"type": "integer"}, "y": {"type": "integer"}},
+                "required": ["x", "y"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "artifacts_list",
+            "description": "List all files in the project workspace with sizes.",
+            "parameters": {"type": "object", "properties": {}, "required": []},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "artifacts_validate",
             "description": "Validate that a generated file exists, is non-empty, and opens cleanly (pptx, pdf, docx, xlsx, zip).",
             "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]},
@@ -307,6 +355,52 @@ async def _exec_tool(
             return {"error": "No active browser session"}, None
         s = await perform_browser_action(user_key, browser_holder["sid"], "screenshot")
         return {"url": s["url"], "title": s["title"], "screenshot_bytes": len(s["screenshot_b64"])}, None
+
+
+    if name == "computer_delete_file":
+        perm.require(Permission.WRITE_PROJECT_FILES, ActionCategory.CONSEQUENTIAL, approved=bool(args.get("confirmed")))
+        target = _safe_path(ws_root, str(args["path"]))
+        if not target.exists():
+            return {"error": "File not found"}, None
+        target.unlink()
+        return {"deleted": str(args["path"])}, None
+
+    if name == "computer_get_terminal_output":
+        perm.require(Permission.EXECUTE_COMMANDS, ActionCategory.ROUTINE)
+        pid = str(args.get("process_id", ""))
+        info = _processes.get(pid)
+        if not info:
+            return {"error": "Process not found"}, None
+        out = info["log"].read_text("utf-8", errors="replace")[-4000:] if info["log"].exists() else ""
+        return {"process_id": pid, "output": redact_secrets(out)}, None
+
+    if name == "computer_browser_inspect":
+        perm.require(Permission.BROWSER_INTERACTION, ActionCategory.ROUTINE)
+        if not browser_holder.get("sid"):
+            return {"error": "No active browser session"}, None
+        from .browser_manager import _sessions
+        sess = _sessions.get(browser_holder["sid"])
+        if not sess:
+            return {"error": "Browser session closed"}, None
+        text = await sess.page.evaluate("() => document.body ? document.body.innerText.slice(0, 6000) : ''")
+        iso = isolate_untrusted_content(text, sess.current_url, user_key, project_key)
+        return {"url": sess.current_url, "title": sess.title, "content": iso["safe_text"]}, None
+
+    if name == "computer_browser_click":
+        perm.require(Permission.BROWSER_INTERACTION, ActionCategory.ROUTINE)
+        if not browser_holder.get("sid"):
+            return {"error": "No active browser session"}, None
+        s = await perform_browser_action(user_key, browser_holder["sid"], "click", x=int(args["x"]), y=int(args["y"]))
+        return {"url": s["url"], "title": s["title"], "screenshot_bytes": len(s["screenshot_b64"])}, None
+
+    if name == "artifacts_list":
+        perm.require(Permission.READ_FILES, ActionCategory.ROUTINE)
+        items = [
+            {"path": str(f.relative_to(ws_root)).replace("\\", "/"), "size_bytes": f.stat().st_size}
+            for f in sorted(ws_root.rglob("*"))
+            if f.is_file() and ".venv" not in f.parts and "node_modules" not in f.parts
+        ]
+        return {"artifacts": items[:100]}, None
 
     if name == "artifacts_validate":
         perm.require(Permission.READ_FILES, ActionCategory.ROUTINE)
