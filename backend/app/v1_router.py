@@ -947,6 +947,42 @@ def v1_ui_get_task(task_id: str, user_key: str = "guest"):
     return t
 
 
+@v1_router.get("/ui/tasks/{task_id}/preview-info")
+def v1_ui_preview_info(task_id: str, user_key: str = "guest"):
+    from .preview_manager import detect_framework, preview_manager
+    _load_ui_tasks_for_user(user_key)
+    t = _ui_tasks.get(task_id)
+    if not t or t.get("owner") != user_key:
+        raise HTTPException(status_code=404, detail="Task not found")
+    ws_root = (get_settings().WORKSPACES_DIR / user_key / t.get("project", "default")).resolve()
+    return {"detection": detect_framework(ws_root), "server": preview_manager.status(task_id)}
+
+
+@v1_router.post("/ui/tasks/{task_id}/preview-start")
+def v1_ui_preview_start(task_id: str, user_key: str = "guest"):
+    from .preview_manager import preview_manager
+    _load_ui_tasks_for_user(user_key)
+    t = _ui_tasks.get(task_id)
+    if not t or t.get("owner") != user_key:
+        raise HTTPException(status_code=404, detail="Task not found")
+    ws_root = (get_settings().WORKSPACES_DIR / user_key / t.get("project", "default")).resolve()
+    res = preview_manager.start(task_id, ws_root)
+    if res.get("preview_url"):
+        t["previewUrl"] = res["preview_url"]
+        _save_ui_task(t)
+    return res
+
+
+@v1_router.post("/ui/tasks/{task_id}/preview-stop")
+def v1_ui_preview_stop(task_id: str, user_key: str = "guest"):
+    from .preview_manager import preview_manager
+    _load_ui_tasks_for_user(user_key)
+    t = _ui_tasks.get(task_id)
+    if not t or t.get("owner") != user_key:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return preview_manager.stop(task_id)
+
+
 @v1_router.get("/ui/tasks/{task_id}/screenshot")
 def v1_ui_task_screenshot(task_id: str, user_key: str = "guest"):
     _load_ui_tasks_for_user(user_key)
@@ -1122,9 +1158,29 @@ async def v1_ui_preview_task_html(task_id: str, request: Request, subpath: str =
         except Exception:
             pass
 
-    # 2. Serve workspace files (index.html + sibling CSS/JS/images/fonts) with correct MIME types
+    # 2. Detect framework via PreviewManager — NEVER silently fall back to raw HTML for framework apps
+    from .preview_manager import detect_framework, preview_manager
     ws_root = (get_settings().WORKSPACES_DIR / user_key / t.get("project", "default")).resolve()
     files = t.get("files") or {}
+
+    pm_st = preview_manager.status(task_id)
+    if pm_st and pm_st.get("running"):
+        port = int(pm_st["port"])
+        qs = f"?{request.url.query}" if request.url.query else ""
+        target_url = f"http://127.0.0.1:{port}/{subpath}{qs}"
+        body = await request.body()
+        hdrs = {k: v for k, v in request.headers.items() if k.lower() not in {"host", "content-length", "connection"}}
+        async with _httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
+            resp = await client.request(request.method, target_url, content=body or None, headers=hdrs)
+        rh = {k: v for k, v in resp.headers.items() if k.lower() not in {"content-encoding", "transfer-encoding", "connection"}}
+        return Response(content=resp.content, status_code=resp.status_code, headers=rh)
+
+    det = detect_framework(ws_root)
+    if not det.get("is_static") and det["framework"] in ("nextjs", "angular", "vue", "react_vite"):
+        raise HTTPException(
+            status_code=503,
+            detail=f"Framework app ({det['framework']} / {det['adapter']}) requires running its dev server via POST /api/v1/ui/tasks/{task_id}/preview-start — refusing static HTML fallback.",
+        )
 
     # Detect the directory containing index.html (e.g. "frontend/" or "")
     index_key = next((k for k in files if k.endswith("index.html")), None)
