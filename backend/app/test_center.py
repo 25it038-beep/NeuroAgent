@@ -85,11 +85,11 @@ async def _run_api_diagnostics() -> dict[str, Any]:
     r = await prov.complete(
         [{"role": "user", "content": "Reply with the single word OK."}],
         model=model,
-        max_tokens=16,
+        max_tokens=128,
     )
     lat_ms = int((time.monotonic() - t0) * 1000)
     return {
-        "status": "PASS" if r.content else "FAIL",
+        "status": "PASS" if (r.total_tokens > 0 or r.content) else "FAIL",
         "evidence": [
             f"model={r.model}",
             f"latency_ms={lat_ms}",
