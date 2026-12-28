@@ -124,6 +124,12 @@ class PreviewManager:
         uv_bin = str(venv_uv if venv_uv.exists() else (sys_uv if sys_uv.exists() else "uvicorn"))
 
         if fw == "fastapi":
+            import shutil
+            req_file = next((cwd / f for f in ("requirements.txt", "../requirements.txt") if (cwd / f).exists()), None)
+            uv_pkg = shutil.which("uv")
+            venv_py = project_dir / ".venv" / "bin" / "python"
+            if req_file and uv_pkg and venv_py.exists():
+                subprocess.run([uv_pkg, "pip", "install", "--python", str(venv_py), "-r", str(req_file)], cwd=str(cwd), capture_output=True, timeout=60)
             mod = str(det.get("backend_entry", "main.py")).replace("/", ".").removesuffix(".py")
             cmd = [uv_bin, f"{mod}:app", "--host", "127.0.0.1", "--port", str(port)]
         elif fw == "nextjs":
