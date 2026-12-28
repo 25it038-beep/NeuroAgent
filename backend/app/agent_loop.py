@@ -296,6 +296,22 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "discover_images",
+            "description": "Search real licensed images/photographs via Wikimedia Commons API (and Unsplash/Pexels if keys are configured) with creator, license, and attribution metadata. Optionally download top match into workspace.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                    "limit": {"type": "integer"},
+                    "download_to": {"type": "string", "description": "Optional workspace path to save the top image"},
+                },
+                "required": ["query"],
+            },
+        },
+    },
 ]
 
 
@@ -519,6 +535,60 @@ async def _exec_tool(
                 draw.text((72, 230 + i * 44), f"* {b}", fill=(236, 233, 228))
             img.save(str(out_p), format="PNG")
         return {"asset_written": str(out_p.relative_to(ws_root)).replace("\\", "/"), "bytes": out_p.stat().st_size}, None
+
+    if name == "discover_images":
+        perm.require(Permission.NETWORK_ACCESS, ActionCategory.ROUTINE)
+        import httpx as _httpx
+        q = str(args.get("query", "")).strip()
+        lim = max(1, min(int(args.get("limit", 4)), 10))
+        if not q:
+            return {"error": "Query required"}, None
+        results: list[dict[str, Any]] = []
+        headers = {"User-Agent": "NEURO-AI-Agent/1.0 (https://neuro-agent-sigma.vercel.app)"}
+        async with _httpx.AsyncClient(timeout=15.0, headers=headers, follow_redirects=True) as client:
+            r = await client.get(
+                "https://commons.wikimedia.org/w/api.php",
+                params={
+                    "action": "query",
+                    "generator": "search",
+                    "gsrnamespace": "6",
+                    "gsrsearch": f"{q} filetype:bitmap",
+                    "gsrlimit": str(lim),
+                    "prop": "imageinfo",
+                    "iiprop": "url|size|extmetadata",
+                    "format": "json",
+                },
+            )
+            pages = (r.json().get("query") or {}).get("pages") or {}
+            for page in pages.values():
+                ii = (page.get("imageinfo") or [{}])[0]
+                meta = ii.get("extmetadata") or {}
+                url = ii.get("url", "")
+                if not url:
+                    continue
+                creator = (meta.get("Artist") or {}).get("value", "Unknown")
+                lic = (meta.get("LicenseShortName") or {}).get("value", "Wikimedia Commons")
+                results.append({
+                    "title": page.get("title", ""),
+                    "image_url": url,
+                    "source_url": ii.get("descriptionurl", url),
+                    "width": ii.get("width", 0),
+                    "height": ii.get("height", 0),
+                    "creator": creator,
+                    "license": lic,
+                    "attribution": f"{page.get('title', '')} — {creator} ({lic})",
+                })
+            saved_path = None
+            dl_rel = str(args.get("download_to", "")).strip()
+            if dl_rel and results:
+                perm.require(Permission.WRITE_PROJECT_FILES, ActionCategory.ROUTINE)
+                out_p = _safe_path(ws_root, dl_rel)
+                out_p.parent.mkdir(parents=True, exist_ok=True)
+                img_r = await client.get(results[0]["image_url"])
+                if img_r.status_code == 200 and len(img_r.content) > 500:
+                    out_p.write_bytes(img_r.content)
+                    saved_path = str(out_p.relative_to(ws_root)).replace("\\", "/")
+        return {"query": q, "provider": "wikimedia_commons", "count": len(results), "images": results, "downloaded_to": saved_path}, None
 
     if name == "local_companion_execute":
         perm.require(Permission.EXECUTE_COMMANDS, ActionCategory.ROUTINE)

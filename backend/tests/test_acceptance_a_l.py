@@ -120,3 +120,19 @@ def test_j_k_l_export_zip_persistence_and_isolation():
         # Test L: Another user receives 404
         assert client.get(f"/api/v1/ui/tasks/{tid}?user_key=u-iso-2").status_code == 404
         assert client.get(f"/api/v1/ui/tasks/{tid}/export-zip?user_key=u-iso-2").status_code == 404
+
+
+def test_visual_asset_discovery_wikimedia():
+    """Verify real image discovery + attribution metadata from Wikimedia Commons API."""
+    ws = Path("/tmp/neuro-img-" + uuid.uuid4().hex[:6])
+    ws.mkdir(parents=True, exist_ok=True)
+    perm = TaskPermissionContext("u-img", "p-img", "t-img", mode="agent")
+    try:
+        res, _ = asyncio.run(_exec_tool("discover_images", {"query": "artificial intelligence server", "limit": 2}, "u-img", "p-img", ws, perm, {}))
+        assert res["provider"] == "wikimedia_commons"
+        assert res["count"] >= 1
+        img = res["images"][0]
+        assert img["image_url"].startswith("https://")
+        assert "license" in img and "attribution" in img
+    finally:
+        shutil.rmtree(ws, ignore_errors=True)
