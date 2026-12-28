@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import uuid
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
@@ -539,3 +540,33 @@ async def v1_upload_zip(project_id: str, file: UploadFile = File(...), user: dic
             tool_write_file(user["id"], project_id, rel, content)
             extracted.append(rel)
     return {"extracted": extracted, "count": len(extracted)}
+
+from fastapi.responses import FileResponse, StreamingResponse
+from .agent_loop import run_autonomous_agent_stream
+
+class AgentStreamReq(BaseModel):
+    prompt: str = Field(min_length=1, max_length=8000)
+    user_key: str = "guest"
+    project_key: str = "default"
+    mode: str = "agent"
+
+@v1_router.post("/agent/execute-stream")
+async def v1_agent_execute_stream(body: AgentStreamReq):
+    return StreamingResponse(
+        run_autonomous_agent_stream(
+            prompt=body.prompt,
+            user_key="".join(c for c in body.user_key if c.isalnum() or c in "-_")[:40] or "guest",
+            project_key="".join(c for c in body.project_key if c.isalnum() or c in "-_")[:40] or "default",
+            mode=body.mode,
+        ),
+        media_type="text/event-stream",
+    )
+
+@v1_router.get("/artifacts/download/{artifact_id}/{filename}")
+def v1_download_published_artifact(artifact_id: str, filename: str):
+    clean_id = "".join(c for c in artifact_id if c.isalnum() or c == "-")
+    clean_name = Path(filename).name
+    target = (get_settings().DATA_DIR / "published" / clean_id / clean_name).resolve()
+    if not target.exists() or not target.is_file():
+        raise HTTPException(status_code=404, detail="Published artifact not found")
+    return FileResponse(path=target, filename=clean_name, media_type="application/octet-stream")

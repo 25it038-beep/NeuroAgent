@@ -216,6 +216,7 @@ function handle(p,e){
   if(e.type==='message')add(p,'n',e.text);
   if(e.type==='status'){p.status=e.status;paint(p)}
   if(e.type==='file'){p.files[e.name]=e.content;persist()}
+  if(e.type==='artifact'){p.artifacts=p.artifacts||[];p.artifacts.push(e.artifact);persist();$('#log')?.append(el('div',{className:'row',style:'margin:8px 0'},btn('Download '+e.artifact.filename+' ('+e.artifact.size_bytes+' B)',()=>window.open(e.artifact.download_url,'_blank'),'go')))}
   if(e.type==='approval'){p.status='Awaiting approval';p.approval=e.id;add(p,'n',e.text)}
 }
 async function answer(p,ok){
