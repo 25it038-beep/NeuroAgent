@@ -312,6 +312,18 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "verify_fullstack_project",
+            "description": "Audit the project workspace and return a real pass/fail full-stack checklist (frontend, backend, database, tests, .env.example, README.md).",
+            "parameters": {
+                "type": "object",
+                "properties": {"subdir": {"type": "string", "description": "Optional project subdirectory"}},
+                "required": [],
+            },
+        },
+    },
 ]
 
 
@@ -856,6 +868,55 @@ async def _exec_tool(
         target = _safe_path(ws_root, str(args["path"]))
         return _validate_file_format(target), None
 
+    if name == "verify_fullstack_project":
+        perm.require(Permission.READ_FILES, ActionCategory.ROUTINE)
+        root = _safe_path(ws_root, str(args.get("subdir", "")))
+        if not root.exists():
+            return {"complete": False, "error": "Project directory not found"}, None
+        skip = {".venv", "node_modules", "__pycache__", ".git", ".next"}
+        rels: list[str] = []
+        db_hits = False
+        for p in root.rglob("*"):
+            if not p.is_file():
+                continue
+            parts = p.relative_to(root).parts
+            if any(pt in skip for pt in parts):
+                continue
+            r = "/".join(parts)
+            rels.append(r)
+            if not db_hits and p.suffix in (".py", ".ts", ".js", ".sql", ".prisma"):
+                txt = p.read_text("utf-8", errors="ignore")[:12000].lower()
+                if any(k in txt for k in ("sqlite3", "sqlalchemy", "prisma", "database_url", "create table")):
+                    db_hits = True
+        has_backend = any(r.endswith(("backend/main.py", "backend/app/main.py", "server.py", "backend/package.json")) for r in rels)
+        has_frontend = any(r.endswith(("frontend/index.html", "frontend/package.json", "frontend/src/app/page.tsx", "index.html")) for r in rels)
+        has_tests = any(r.startswith("tests/") or "test_" in r or ".test." in r for r in rels)
+        has_env = any(r.endswith(".env.example") for r in rels)
+        has_readme = any(r.lower().endswith("readme.md") for r in rels)
+        missing = [
+            k for k, ok in (
+                ("backend", has_backend),
+                ("frontend", has_frontend),
+                ("database", db_hits),
+                ("tests", has_tests),
+                (".env.example", has_env),
+                ("README.md", has_readme),
+            ) if not ok
+        ]
+        return {
+            "complete": has_backend and has_frontend and db_hits and has_env and has_readme,
+            "checks": {
+                "backend": has_backend,
+                "frontend": has_frontend,
+                "database": db_hits,
+                "tests": has_tests,
+                "env_example": has_env,
+                "readme": has_readme,
+            },
+            "missing": missing,
+            "file_count": len(rels),
+        }, None
+
     if name == "artifacts_publish":
         perm.require(Permission.READ_FILES, ActionCategory.ROUTINE)
         target = _safe_path(ws_root, str(args["path"]))
@@ -930,7 +991,7 @@ For ANY website, landing page, dashboard, or app request, NEVER create only stat
 2. Create `backend/main.py` (FastAPI + SQLite database, real REST `/api/*` endpoints, Pydantic validation, CORS, and static serving of `frontend/` at `/`), `backend/requirements.txt`, `frontend/index.html`, `frontend/styles.css`, `frontend/app.js` (wired to real `fetch('/api/...')` calls — no fake arrays), and `README.md`.
 3. Install required packages with `computer_install_dependencies`.
 4. Launch the live server with `computer_run_process` on a port in `4000–9000` (never `8000`) so it previews interactively in the UI.
-5. Verify API endpoints and live UI (`computer_execute_command` / `computer_browser_navigate`) and fix any errors.
+5. Verify API endpoints and live UI (`computer_execute_command` / `computer_browser_navigate`), run `verify_fullstack_project` to confirm all required components exist, and fix any errors.
 6. Zip the full project (excluding `.venv` / `node_modules`) and publish the `.zip` with `artifacts_publish`."""
 
 

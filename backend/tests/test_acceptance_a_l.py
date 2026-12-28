@@ -136,3 +136,25 @@ def test_visual_asset_discovery_wikimedia():
         assert "license" in img and "attribution" in img
     finally:
         shutil.rmtree(ws, ignore_errors=True)
+
+
+def test_verify_fullstack_project_gate():
+    """Ensure verify_fullstack_project rejects frontend-only projects and accepts full-stack apps."""
+    ws = Path("/tmp/neuro-fs-" + uuid.uuid4().hex[:6])
+    ws.mkdir(parents=True, exist_ok=True)
+    perm = TaskPermissionContext("u-fs", "p-fs", "t-fs", mode="agent")
+    try:
+        (ws / "index.html").write_text("<h1>Static only</h1>", encoding="utf-8")
+        bad, _ = asyncio.run(_exec_tool("verify_fullstack_project", {}, "u-fs", "p-fs", ws, perm, {}))
+        assert bad["complete"] is False and "backend" in bad["missing"]
+
+        (ws / "backend").mkdir()
+        (ws / "frontend").mkdir()
+        (ws / "backend" / "main.py").write_text("import sqlite3\n# FastAPI app\n", encoding="utf-8")
+        (ws / "frontend" / "index.html").write_text("<h1>Full Stack</h1>", encoding="utf-8")
+        (ws / ".env.example").write_text("PORT=4000\n", encoding="utf-8")
+        (ws / "README.md").write_text("# App\n", encoding="utf-8")
+        good, _ = asyncio.run(_exec_tool("verify_fullstack_project", {}, "u-fs", "p-fs", ws, perm, {}))
+        assert good["complete"] is True and good["checks"]["database"] is True
+    finally:
+        shutil.rmtree(ws, ignore_errors=True)
