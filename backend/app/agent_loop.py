@@ -559,7 +559,9 @@ async def _exec_tool(
                     "format": "json",
                 },
             )
-            pages = (r.json().get("query") or {}).get("pages") or {}
+            data = r.json()
+            pages = (data.get("query") or {}).get("pages") or {}
+            api_err = (data.get("error") or {}).get("code")
             for page in pages.values():
                 if len(results) >= lim:
                     break
@@ -582,6 +584,30 @@ async def _exec_tool(
                     "license": lic,
                     "attribution": f"{page.get('title', '')} — {creator} ({lic})",
                 })
+            # Fallback to NASA Images API (keyless, public domain) if Wikimedia search is busy/empty
+            provider = "wikimedia_commons"
+            if not results:
+                nr = await client.get("https://images-api.nasa.gov/search", params={"q": q, "media_type": "image"})
+                if nr.status_code == 200:
+                    items = ((nr.json().get("collection") or {}).get("items") or [])[:lim]
+                    for it in items:
+                        meta = (it.get("data") or [{}])[0]
+                        link = next((l.get("href") for l in (it.get("links") or []) if l.get("href")), "")
+                        if not link:
+                            continue
+                        creator = meta.get("center", "NASA")
+                        results.append({
+                            "title": meta.get("title", q),
+                            "image_url": link,
+                            "source_url": f"https://images.nasa.gov/details/{meta.get('nasa_id', '')}",
+                            "width": 0,
+                            "height": 0,
+                            "creator": creator,
+                            "license": "Public Domain (NASA)",
+                            "attribution": f"{meta.get('title', q)} — {creator} (Public Domain)",
+                        })
+                    if results:
+                        provider = "nasa_images"
             saved_path = None
             dl_rel = str(args.get("download_to", "")).strip()
             if dl_rel and results:
@@ -592,7 +618,10 @@ async def _exec_tool(
                 if img_r.status_code == 200 and len(img_r.content) > 500:
                     out_p.write_bytes(img_r.content)
                     saved_path = str(out_p.relative_to(ws_root)).replace("\\", "/")
-        return {"query": q, "provider": "wikimedia_commons", "count": len(results), "images": results, "downloaded_to": saved_path}, None
+        out_res: dict[str, Any] = {"query": q, "provider": provider, "count": len(results), "images": results, "downloaded_to": saved_path}
+        if api_err:
+            out_res["wikimedia_note"] = api_err
+        return out_res, None
 
     if name == "local_companion_execute":
         perm.require(Permission.EXECUTE_COMMANDS, ActionCategory.ROUTINE)

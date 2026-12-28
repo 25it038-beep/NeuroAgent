@@ -128,8 +128,8 @@ def test_visual_asset_discovery_wikimedia():
     ws.mkdir(parents=True, exist_ok=True)
     perm = TaskPermissionContext("u-img", "p-img", "t-img", mode="agent")
     try:
-        res, _ = asyncio.run(_exec_tool("discover_images", {"query": "data center server", "limit": 2}, "u-img", "p-img", ws, perm, {}))
-        assert res["provider"] == "wikimedia_commons"
+        res, _ = asyncio.run(_exec_tool("discover_images", {"query": "earth", "limit": 2}, "u-img", "p-img", ws, perm, {}))
+        assert res["provider"] in ("wikimedia_commons", "nasa_images")
         assert res["count"] >= 1
         img = res["images"][0]
         assert img["image_url"].startswith("https://")
