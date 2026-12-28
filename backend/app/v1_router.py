@@ -1142,13 +1142,28 @@ async def v1_ui_preview_task_html(task_id: str, request: Request, subpath: str =
         if cand_key in files or (ws_root / cand_key).exists():
             rel = cand_key
 
+    def _with_base(html_str: str) -> str:
+        if "<base " in html_str.lower():
+            return html_str
+        base_tag = f'<base href="/api/tasks/{task_id}/preview/">'
+        if "<head>" in html_str:
+            return html_str.replace("<head>", f"<head>{base_tag}", 1)
+        if "<head " in html_str.lower():
+            import re
+            return re.sub(r"(<head[^>]*>)", rf"\1{base_tag}", html_str, count=1, flags=re.IGNORECASE)
+        return base_tag + html_str
+
     # Serve from disk first (for binary assets like PNG/SVG/fonts), then tracked files dict
     disk_p = (ws_root / rel).resolve()
     if ws_root in disk_p.parents and disk_p.exists() and disk_p.is_file():
         mime, _ = mimetypes.guess_type(disk_p.name)
+        if disk_p.suffix.lower() == ".html":
+            return Response(content=_with_base(disk_p.read_text("utf-8", errors="replace")), media_type="text/html; charset=utf-8")
         return FileResponse(path=disk_p, media_type=mime or "application/octet-stream")
     if rel in files:
         mime, _ = mimetypes.guess_type(rel)
+        if rel.lower().endswith(".html"):
+            return Response(content=_with_base(files[rel]), media_type="text/html; charset=utf-8")
         return Response(content=files[rel], media_type=mime or "text/plain; charset=utf-8")
     raise HTTPException(status_code=404, detail=f"Preview asset not found: {rel}")
 
