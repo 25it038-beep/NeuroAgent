@@ -1113,7 +1113,7 @@ async def _exec_tool(
         root = _safe_path(ws_root, str(args.get("subdir", "")))
         if not root.exists():
             return {"complete": False, "error": "Project directory not found"}, None
-        skip = {".venv", "node_modules", "__pycache__", ".git", ".next"}
+        skip = {".venv", "node_modules", "__pycache__", ".git", ".next", ".cache"}
         rels: list[str] = []
         db_hits = False
         for p in root.rglob("*"):

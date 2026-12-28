@@ -983,7 +983,7 @@ def v1_ui_task_export_zip(task_id: str, user_key: str = "guest"):
     t = _ui_tasks.get(task_id)
     if not t or t.get("owner") != user_key:
         raise HTTPException(status_code=404, detail="Task not found")
-    skip_dirs = {".venv", "node_modules", "__pycache__", ".git", ".next"}
+    skip_dirs = {".venv", "node_modules", "__pycache__", ".git", ".next", ".cache"}
     added: set[str] = set()
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
