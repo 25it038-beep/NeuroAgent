@@ -502,6 +502,11 @@ async def run_autonomous_agent_stream(
 
                     if tname == "computer_write_file" and "written" in result:
                         yield sse({"type": "file", "name": result["written"], "content": str(targs.get("content", ""))})
+                        yield sse({"type": "message", "text": f"Created file `{result['written']}` ({result['bytes']} bytes)"})
+                    if tname == "computer_execute_command":
+                        out = (result.get("stdout") or "").strip()
+                        err = (result.get("stderr") or "").strip()
+                        yield sse({"type": "message", "text": f"$ {targs.get('command', '')}\n{out or err or '(done)'}"})
                     if artifact:
                         published_artifacts.append(artifact)
                         yield sse({"type": "artifact", "artifact": artifact})

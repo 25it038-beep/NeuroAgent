@@ -185,7 +185,7 @@ function open(p){
   tabs.append(btn('Toggle chat',()=>work.classList.toggle('collapsed')));
   work.append(el('section',{className:'chat'},el('div',{className:'row'},btn('Back',()=>go('Overview')),el('small',{id:'status',className:'mute'})),el('div',{id:'log'}),el('div',{className:'row'},input,btn('Send',send))),el('section',{className:'env'},tabs,view));
   $('#main').replaceChildren(work);
-  p.show=undefined;work.refresh=()=>show(tab);
+  p.showFile=f=>{activeFile=f;show('Code')};work.refresh=()=>show(tab);
   paint(p);show(p.mode==='Build'?'Code':'Preview');
 }
 function paint(p){if(current!==p||!$('#log'))return;
@@ -215,7 +215,7 @@ async function run(p,prompt){
 function handle(p,e){
   if(e.type==='message')add(p,'n',e.text);
   if(e.type==='status'){p.status=e.status;paint(p)}
-  if(e.type==='file'){p.files[e.name]=e.content;persist()}
+  if(e.type==='file'){p.files[e.name]=e.content;persist();if(current===p&&p.showFile)p.showFile(e.name)}
   if(e.type==='artifact'){p.artifacts=p.artifacts||[];p.artifacts.push(e.artifact);persist();$('#log')?.append(el('div',{className:'row',style:'margin:8px 0'},btn('Download '+e.artifact.filename+' ('+e.artifact.size_bytes+' B)',()=>window.open(e.artifact.download_url,'_blank'),'go')))}
   if(e.type==='approval'){p.status='Awaiting approval';p.approval=e.id;add(p,'n',e.text)}
 }
