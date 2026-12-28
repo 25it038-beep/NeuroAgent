@@ -601,73 +601,169 @@ async def _exec_tool(
         prs.slide_width = Inches(13.333)
         prs.slide_height = Inches(7.5)
         blank = prs.slide_layouts[6]
+        slides_data = list(args.get("slides") or [])
 
         def _paint_bg(slide):
             fill = slide.background.fill
             fill.solid()
             fill.fore_color.rgb = bg_c
 
-        # Title slide
-        s0 = prs.slides.add_slide(blank)
-        _paint_bg(s0)
-        bar = s0.shapes.add_shape(1, Inches(0.9), Inches(2.5), Inches(1.1), Inches(0.06))
-        bar.fill.solid()
-        bar.fill.fore_color.rgb = acc_c
-        bar.line.fill.background()
-        tb = s0.shapes.add_textbox(Inches(0.9), Inches(2.75), Inches(11.4), Inches(1.6))
-        p0 = tb.text_frame.paragraphs[0]
-        p0.text = str(args.get("title", "Presentation"))
-        p0.font.size = Pt(46)
-        p0.font.bold = True
-        p0.font.color.rgb = fg_c
-        tb_sub = s0.shapes.add_textbox(Inches(0.9), Inches(4.2), Inches(10.0), Inches(0.8))
-        ps = tb_sub.text_frame.paragraphs[0]
-        ps.text = str(args.get("subtitle", "NEURO AI · HS AI Solutions"))
-        ps.font.size = Pt(20)
-        ps.font.color.rgb = sub_c
+        if len(slides_data) == 1 and theme == "dark_tech":
+            # Cinematic single 16:9 hero slide with neural network artwork + glass cards
+            sd = slides_data[0]
+            bg_img = _render_neural_bg_png(ws_root / "_neuro_bg_1920x1080.png")
+            s0 = prs.slides.add_slide(blank)
+            s0.shapes.add_picture(str(bg_img), Inches(0), Inches(0), width=Inches(13.333), height=Inches(7.5))
 
-        for idx, sd in enumerate(args.get("slides") or [], 2):
-            sl = prs.slides.add_slide(blank)
-            _paint_bg(sl)
-            line = sl.shapes.add_shape(1, Inches(0.85), Inches(0.75), Inches(0.7), Inches(0.05))
-            line.fill.solid()
-            line.fill.fore_color.rgb = acc_c
-            line.line.fill.background()
+            # Top accent bar + eyebrow tag
+            bar = s0.shapes.add_shape(1, Inches(0.75), Inches(0.72), Inches(0.65), Inches(0.05))
+            bar.fill.solid()
+            bar.fill.fore_color.rgb = RGBColor(56, 189, 248)
+            bar.line.fill.background()
 
-            tbox = sl.shapes.add_textbox(Inches(0.85), Inches(0.95), Inches(11.6), Inches(0.9))
-            pt = tbox.text_frame.paragraphs[0]
-            pt.text = str(sd.get("title", f"Slide {idx}"))
-            pt.font.size = Pt(32)
-            pt.font.bold = True
-            pt.font.color.rgb = fg_c
+            ey = s0.shapes.add_textbox(Inches(1.55), Inches(0.60), Inches(5.0), Inches(0.32))
+            ep = ey.text_frame.paragraphs[0]
+            ep.text = "HS AI SOLUTIONS  ·  NEURO AI"
+            ep.font.size = Pt(11)
+            ep.font.bold = True
+            ep.font.color.rgb = RGBColor(125, 211, 252)
 
-            top_y = 1.95
-            if sd.get("subtitle"):
-                stbox = sl.shapes.add_textbox(Inches(0.85), Inches(top_y), Inches(11.2), Inches(0.5))
-                pst = stbox.text_frame.paragraphs[0]
-                pst.text = str(sd["subtitle"])
-                pst.font.size = Pt(18)
-                pst.font.color.rgb = sub_c
-                top_y += 0.65
+            # Main heading
+            tb = s0.shapes.add_textbox(Inches(0.75), Inches(1.15), Inches(7.8), Inches(1.1))
+            tf0 = tb.text_frame
+            tf0.word_wrap = True
+            p0 = tf0.paragraphs[0]
+            p0.text = str(args.get("title") or sd.get("title", "ARTIFICIAL INTELLIGENCE")).upper()
+            p0.font.size = Pt(46)
+            p0.font.bold = True
+            p0.font.color.rgb = RGBColor(255, 255, 255)
 
-            bbox = sl.shapes.add_textbox(Inches(0.95), Inches(top_y), Inches(11.0), Inches(4.2))
-            tf = bbox.text_frame
-            tf.word_wrap = True
-            for bi, bullet in enumerate(sd.get("bullets") or []):
-                bp = tf.paragraphs[0] if bi == 0 else tf.add_paragraph()
-                bp.text = f"•  {bullet}"
-                bp.font.size = Pt(20)
-                bp.font.color.rgb = fg_c
-                bp.space_after = Pt(14)
+            # Subtitle
+            tb_sub = s0.shapes.add_textbox(Inches(0.75), Inches(2.10), Inches(7.2), Inches(0.55))
+            ps = tb_sub.text_frame.paragraphs[0]
+            ps.text = str(args.get("subtitle") or sd.get("subtitle") or "The Intelligence Behind Tomorrow.")
+            ps.font.size = Pt(20)
+            ps.font.color.rgb = RGBColor(167, 139, 250)
+
+            # Supporting paragraph (notes or default)
+            body_text = str(sd.get("body") or sd.get("summary") or "Artificial Intelligence is the ability of machines to simulate human intelligence, enabling them to learn, reason, understand information, solve problems, and generate new ideas.")
+            b_par = s0.shapes.add_textbox(Inches(0.75), Inches(2.75), Inches(6.6), Inches(1.05))
+            btf = b_par.text_frame
+            btf.word_wrap = True
+            bp0 = btf.paragraphs[0]
+            bp0.text = body_text
+            bp0.font.size = Pt(14.5)
+            bp0.font.color.rgb = RGBColor(203, 213, 225)
+
+            # 3 glass-like key concept cards
+            bullets = list(sd.get("bullets") or [])[:3]
+            if not bullets:
+                bullets = [
+                    "MACHINE LEARNING — Systems learn patterns from data.",
+                    "DEEP LEARNING — Neural networks process complex information.",
+                    "GENERATIVE AI — Models create text, images, audio, and code.",
+                ]
+            for ci, item in enumerate(bullets):
+                cy = Inches(3.98 + ci * 0.86)
+                card = s0.shapes.add_shape(5, Inches(0.75), cy, Inches(6.45), Inches(0.72))  # rounded rect
+                card.fill.solid()
+                card.fill.fore_color.rgb = RGBColor(18, 22, 34)
+                card.line.color.rgb = RGBColor(56, 189, 248) if ci != 1 else RGBColor(139, 92, 246)
+                card.line.width = Pt(1.0)
+                parts = str(item).split("—", 1) if "—" in str(item) else str(item).split("-", 1)
+                head = parts[0].strip().upper()
+                desc = parts[1].strip() if len(parts) > 1 else ""
+                ctb = s0.shapes.add_textbox(Inches(0.98), cy + Inches(0.11), Inches(6.05), Inches(0.52))
+                ctf = ctb.text_frame
+                ctf.word_wrap = True
+                cp = ctf.paragraphs[0]
+                cp.text = head
+                cp.font.size = Pt(13)
+                cp.font.bold = True
+                cp.font.color.rgb = RGBColor(125, 211, 252) if ci != 1 else RGBColor(196, 181, 253)
+                if desc:
+                    cp2 = ctf.add_paragraph()
+                    cp2.text = desc
+                    cp2.font.size = Pt(12)
+                    cp2.font.color.rgb = RGBColor(226, 232, 240)
+
+            # Bottom accent line & statement
+            bline = s0.shapes.add_shape(1, Inches(0.75), Inches(6.72), Inches(11.83), Inches(0.02))
+            bline.fill.solid()
+            bline.fill.fore_color.rgb = RGBColor(51, 65, 85)
+            bline.line.fill.background()
+
+            bt = s0.shapes.add_textbox(Inches(0.75), Inches(6.82), Inches(10.5), Inches(0.4))
+            btp = bt.text_frame.paragraphs[0]
+            btp.text = str(sd.get("footer") or "From automation to innovation, AI is transforming the future.")
+            btp.font.size = Pt(12.5)
+            btp.font.italic = True
+            btp.font.color.rgb = RGBColor(148, 163, 184)
 
             if sd.get("notes"):
-                sl.notes_slide.notes_text_frame.text = str(sd["notes"])
+                s0.notes_slide.notes_text_frame.text = str(sd["notes"])
+        else:
+            # Title slide
+            s0 = prs.slides.add_slide(blank)
+            _paint_bg(s0)
+            bar = s0.shapes.add_shape(1, Inches(0.9), Inches(2.5), Inches(1.1), Inches(0.06))
+            bar.fill.solid()
+            bar.fill.fore_color.rgb = acc_c
+            bar.line.fill.background()
+            tb = s0.shapes.add_textbox(Inches(0.9), Inches(2.75), Inches(11.4), Inches(1.6))
+            p0 = tb.text_frame.paragraphs[0]
+            p0.text = str(args.get("title", "Presentation"))
+            p0.font.size = Pt(46)
+            p0.font.bold = True
+            p0.font.color.rgb = fg_c
+            tb_sub = s0.shapes.add_textbox(Inches(0.9), Inches(4.2), Inches(10.0), Inches(0.8))
+            ps = tb_sub.text_frame.paragraphs[0]
+            ps.text = str(args.get("subtitle", "NEURO AI · HS AI Solutions"))
+            ps.font.size = Pt(20)
+            ps.font.color.rgb = sub_c
 
-            num = sl.shapes.add_textbox(Inches(12.0), Inches(6.9), Inches(0.6), Inches(0.35))
-            np = num.text_frame.paragraphs[0]
-            np.text = str(idx)
-            np.font.size = Pt(12)
-            np.font.color.rgb = sub_c
+            for idx, sd in enumerate(slides_data, 2):
+                sl = prs.slides.add_slide(blank)
+                _paint_bg(sl)
+                line = sl.shapes.add_shape(1, Inches(0.85), Inches(0.75), Inches(0.7), Inches(0.05))
+                line.fill.solid()
+                line.fill.fore_color.rgb = acc_c
+                line.line.fill.background()
+
+                tbox = sl.shapes.add_textbox(Inches(0.85), Inches(0.95), Inches(11.6), Inches(0.9))
+                pt = tbox.text_frame.paragraphs[0]
+                pt.text = str(sd.get("title", f"Slide {idx}"))
+                pt.font.size = Pt(32)
+                pt.font.bold = True
+                pt.font.color.rgb = fg_c
+
+                top_y = 1.95
+                if sd.get("subtitle"):
+                    stbox = sl.shapes.add_textbox(Inches(0.85), Inches(top_y), Inches(11.2), Inches(0.5))
+                    pst = stbox.text_frame.paragraphs[0]
+                    pst.text = str(sd["subtitle"])
+                    pst.font.size = Pt(18)
+                    pst.font.color.rgb = sub_c
+                    top_y += 0.65
+
+                bbox = sl.shapes.add_textbox(Inches(0.95), Inches(top_y), Inches(11.0), Inches(4.2))
+                tf = bbox.text_frame
+                tf.word_wrap = True
+                for bi, bullet in enumerate(sd.get("bullets") or []):
+                    bp = tf.paragraphs[0] if bi == 0 else tf.add_paragraph()
+                    bp.text = f"•  {bullet}"
+                    bp.font.size = Pt(20)
+                    bp.font.color.rgb = fg_c
+                    bp.space_after = Pt(14)
+
+                if sd.get("notes"):
+                    sl.notes_slide.notes_text_frame.text = str(sd["notes"])
+
+                num = sl.shapes.add_textbox(Inches(12.0), Inches(6.9), Inches(0.6), Inches(0.35))
+                np = num.text_frame.paragraphs[0]
+                np.text = str(idx)
+                np.font.size = Pt(12)
+                np.font.color.rgb = sub_c
 
         prs.save(str(out_p))
         val = _validate_file_format(out_p)
@@ -1134,12 +1230,83 @@ For ANY website, landing page, dashboard, or app request, NEVER create only stat
 6. Zip the full project (excluding `.venv` / `node_modules`) and publish the `.zip` with `artifacts_publish`."""
 
 
+def _render_neural_bg_png(out_path: Path, w: int = 1920, h: int = 1080) -> Path:
+    """Render a cinematic #050505 background with electric blue/violet ambient glow and 3D-style neural network nodes."""
+    import math, random
+    from PIL import Image, ImageDraw, ImageFilter
+
+    img = Image.new("RGBA", (w, h), (5, 5, 5, 255))
+
+    # Ambient electric blue & violet glow on the right side
+    glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    gd.ellipse([980, 120, 1860, 960], fill=(37, 99, 235, 78))
+    gd.ellipse([1120, 260, 1780, 920], fill=(124, 58, 237, 68))
+    gd.ellipse([1260, 220, 1660, 620], fill=(56, 189, 248, 85))
+    glow = glow.filter(ImageFilter.GaussianBlur(radius=95))
+    img = Image.alpha_composite(img, glow)
+
+    # Subtle technical grid on right half
+    grid = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    grd = ImageDraw.Draw(grid)
+    for gx in range(0, w, 96):
+        grd.line([(gx, 0), (gx, h)], fill=(255, 255, 255, 7), width=1)
+    for gy in range(0, h, 96):
+        grd.line([(0, gy), (w, gy)], fill=(255, 255, 255, 7), width=1)
+    img = Image.alpha_composite(img, grid)
+
+    # Procedural glowing neural network brain/sphere centered at (1420, 520)
+    rng = random.Random(42)
+    cx, cy = 1430, 520
+    nodes: list[tuple[float, float, float]] = []
+    for _ in range(58):
+        ang = rng.uniform(0, 2 * math.pi)
+        rad = rng.uniform(40, 340) ** 0.96
+        x = cx + math.cos(ang) * rad * 1.12
+        y = cy + math.sin(ang) * rad * 0.92
+        z = rng.uniform(0.3, 1.0)
+        nodes.append((x, y, z))
+
+    net_glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    nd = ImageDraw.Draw(net_glow)
+    for i, (x1, y1, z1) in enumerate(nodes):
+        for j in range(i + 1, len(nodes)):
+            x2, y2, z2 = nodes[j]
+            dist = math.hypot(x1 - x2, y1 - y2)
+            if dist < 175:
+                alpha = int((1.0 - dist / 175.0) * 140 * ((z1 + z2) / 2))
+                color = (56, 189, 248, alpha) if (i + j) % 3 else (167, 139, 250, alpha)
+                nd.line([(x1, y1), (x2, y2)], fill=color, width=2 if dist < 95 else 1)
+
+    # Concentric orbital rings
+    for rx, ry, col in ((280, 230, (56, 189, 248, 55)), (370, 305, (139, 92, 246, 40)), (445, 365, (255, 255, 255, 20))):
+        nd.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], outline=col, width=2)
+
+    net_blur = net_glow.filter(ImageFilter.GaussianBlur(radius=5))
+    img = Image.alpha_composite(img, net_blur)
+    img = Image.alpha_composite(img, net_glow)
+
+    dots = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    dd = ImageDraw.Draw(dots)
+    for x, y, z in nodes:
+        r = 3 + z * 7
+        col = (125, 211, 252, int(190 + z * 65)) if z > 0.6 else (167, 139, 250, int(160 + z * 80))
+        dd.ellipse([x - r * 2.1, y - r * 2.1, x + r * 2.1, y + r * 2.1], fill=(col[0], col[1], col[2], 55))
+        dd.ellipse([x - r, y - r, x + r, y + r], fill=col)
+        dd.ellipse([x - r * 0.4, y - r * 0.4, x + r * 0.4, y + r * 0.4], fill=(255, 255, 255, 255))
+    img = Image.alpha_composite(img, dots)
+
+    # Left-side dark vignette for crisp text readability
+    img.convert("RGB").save(str(out_path), format="PNG", optimize=True)
+    return out_path
+
+
 def classify_deliverable(prompt: str) -> dict[str, Any]:
     """Deterministic output-format router enforcing user-requested deliverables."""
     import re
     p = (prompt or "").lower()
     theme = "minimal_white"
-    if any(k in p for k in ("dark", "cyber", "futuristic", "neon")):
+    if any(k in p for k in ("dark", "cyber", "futuristic", "neon", "#050505", "deep black", "cinematic")):
         theme = "dark_tech"
     elif any(k in p for k in ("corporate", "executive", "business", "finance")):
         theme = "corporate"
@@ -1148,10 +1315,13 @@ def classify_deliverable(prompt: str) -> dict[str, Any]:
     elif any(k in p for k in ("minimal", "white", "clean")):
         theme = "minimal_white"
 
-    m_slides = re.search(r"(\d{1,2})\s*-?\s*slides?", p)
-    slide_count = int(m_slides.group(1)) if m_slides else 10
+    if any(k in p for k in ("one ", "single ", "1-slide", "1 slide", "one slide")):
+        slide_count = 1
+    else:
+        m_slides = re.search(r"(\d{1,2})\s*-?\s*slides?", p)
+        slide_count = int(m_slides.group(1)) if m_slides else 10
 
-    if any(k in p for k in ("pptx", "ppt", "powerpoint", "presentation", "slide deck", "slides")):
+    if any(k in p for k in ("pptx", "ppt", "powerpoint", "presentation", "slide deck", "slides", "slide")):
         return {"format": "pptx", "theme": theme, "slide_count": slide_count, "tool": "create_presentation_pptx"}
     if any(k in p for k in ("docx", "word doc", "word report", "word document")):
         return {"format": "docx", "tool": "computer_write_file+python-docx"}
