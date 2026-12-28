@@ -166,15 +166,31 @@ workspace:(v,id)=>task(v,id,false),
 computer:(v,id)=>task(v,id,true)
 };
 
-function files(list,preview,a){
+function files(list,preview,a,tid){
+  const dlStyle='display:inline-flex;align-items:center;padding:7px 12px;border-radius:8px;background:var(--accent);color:#0c0c0f;font-weight:600;text-decoration:none';
   list.innerHTML=a?.length?`<div class="grid">${a.map((f,i)=>`<button class="card" data-i="${i}">${ic('file')} ${esc(f.name)}</button>`).join('')}</div>`:empty('Files NEURO creates will appear here.');
-  list.querySelectorAll('[data-i]').forEach(b=>b.onclick=async()=>{const f=a[b.dataset.i];preview.innerHTML=empty('Loading preview');
-    try{const blob=await (await raw(f.url)).blob(),u=URL.createObjectURL(blob);
-      const body=/^image\//.test(blob.type)?`<img src="${u}" alt="${esc(f.name)}" style="max-width:100%">`:/^text\/|json|javascript|xml|css/.test(blob.type)||/\.(html|css|js|ts|py|json|md|txt|sql)$/i.test(f.name)?'<iframe sandbox title="Preview"></iframe>':empty('No preview for this file type.');
-      preview.innerHTML=`<div class="row" style="margin:16px 0 8px"><b>${esc(f.name)}</b><span><a href="${u}" download="${esc(f.name.split('/').pop())}"><button>Download</button></a> <button id="edit">Request a change</button></span></div>${body}`;
-      const fr=preview.querySelector('iframe');if(fr){const t=await blob.text();fr.srcdoc=(blob.type==='text/html'||/\.html$/i.test(f.name))?t:`<pre style="padding:12px;font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap">${esc(t)}</pre>`}
+  list.querySelectorAll('[data-i]').forEach(b=>b.onclick=async()=>{const f=a[b.dataset.i],baseName=f.name.split('/').pop(),ext=(baseName.split('.').pop()||'').toLowerCase();
+    preview.innerHTML=empty('Loading preview');
+    try{
+      let body='';
+      if(ext==='pdf') body=`<iframe src="${esc(f.url)}${f.url.includes('?')?'&':'?'}inline=1" title="PDF Preview"></iframe>`;
+      else if(['pptx','docx','xlsx'].includes(ext)&&tid) body=`<iframe src="/api/tasks/${encodeURIComponent(tid)}/artifact-html/${encodeURIComponent(baseName)}" title="Document Preview"></iframe>`;
+      else if(['png','jpg','jpeg','svg','webp'].includes(ext)) body=`<img src="${esc(f.url)}" alt="${esc(f.name)}" style="max-width:100%;border-radius:8px">`;
+      else{
+        const blob=await (await raw(f.url)).blob();
+        if(/^text\/|json|javascript|xml|css/.test(blob.type)||/^(html|css|js|ts|py|json|md|txt|sql|csv)$/i.test(ext)){
+          const t=await blob.text();
+          body='<iframe sandbox title="Preview"></iframe>';
+          preview.innerHTML=`<div class="row" style="margin:16px 0 8px"><b>${esc(f.name)}</b><span class="tools"><a style="${dlStyle}" href="${esc(f.url)}" download="${esc(baseName)}">Download</a><button id="edit">Request a change</button></span></div>${body}`;
+          preview.querySelector('iframe').srcdoc=ext==='html'?t:`<pre style="padding:12px;font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap">${esc(t)}</pre>`;
+          preview.querySelector('#edit').onclick=()=>{draft=`In the file "${f.name}", change `;location.hash='home'};
+          return;
+        }
+        body=empty('Ready to download.');
+      }
+      preview.innerHTML=`<div class="row" style="margin:16px 0 8px"><b>${esc(f.name)}</b><span class="tools"><a style="${dlStyle}" href="${esc(f.url)}" download="${esc(baseName)}">Download</a><button id="edit">Request a change</button></span></div>${body}`;
       preview.querySelector('#edit').onclick=()=>{draft=`In the file "${f.name}", change `;location.hash='home'};
-    }catch(e){preview.innerHTML=`<p class="failed">${esc(e.message)}</p>`}});
+    }catch(e){preview.innerHTML=`<p class="failed">${esc(e.message)}</p><a style="${dlStyle}" href="${esc(f.url)}" download="${esc(baseName)}">Direct Download</a>`}});
   icons();
 }
 
@@ -200,7 +216,7 @@ async function task(v,id,solo){
         const html=(t.messages||[]).map(m=>`<div class="msg ${m.role==='user'?'user':''}">${esc(m.text)}</div>`).join('')+((t.events||[]).length?'<b>Actions and reasoning summaries</b>'+t.events.map(e=>`<div class="step">${esc(e.summary)}<div class="dim">${esc(e.type)} ${esc(e.at)}</div></div>`).join(''):empty('No actions reported yet.'));
         if($('#chat').innerHTML!==html)$('#chat').innerHTML=html}
       if(t.previewUrl&&t.previewUrl!==liveApp){liveApp=t.previewUrl;const zipUrl='/api/tasks/'+encodeURIComponent(id)+'/export';$('#live-app').innerHTML=`<div class="row" style="margin:8px 0"><b>Live Full-Stack Preview</b><span class="tools"><button onclick="this.closest('#live-app').querySelector('iframe').src='${esc(liveApp)}'">Refresh</button><a href="${esc(liveApp)}" target="_blank"><button>Open Tab</button></a><a href="${esc(zipUrl)}" download="neuro-${esc(id)}.zip"><button class="primary">Export ZIP</button></a></span></div><iframe src="${esc(liveApp)}" title="Live Full-Stack Preview"></iframe>`}
-      const s=JSON.stringify(t.artifacts||[]);if(s!==sig){sig=s;files($('#files'),$('#preview'),t.artifacts)}
+      const s=JSON.stringify(t.artifacts||[]);if(s!==sig){sig=s;files($('#files'),$('#preview'),t.artifacts,id)}
       if(t.screenshotUrl){const u=URL.createObjectURL(await (await raw(t.screenshotUrl,{cache:'no-store'})).blob());if(n!==seq)return;URL.revokeObjectURL(shot);shot=u;v.querySelector('.screen').innerHTML=`<img src="${u}" alt="Remote computer screen">`;$('#shot-state').textContent='Updated '+new Date().toLocaleTimeString()}
       if(!['completed','failed','cancelled'].includes(t.status))timer=setTimeout(tick,2000);
     }catch(e){if(n!==seq)return;$('#shot-state').textContent=e.message+'. Retrying.';if(!solo)$('#err').textContent=e.message;timer=setTimeout(tick,5000)}

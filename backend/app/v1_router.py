@@ -564,12 +564,14 @@ async def v1_agent_execute_stream(body: AgentStreamReq):
 
 @v1_router.get("/artifacts/download/{artifact_id}/{filename}")
 def v1_download_published_artifact(artifact_id: str, filename: str):
+    import mimetypes
     clean_id = "".join(c for c in artifact_id if c.isalnum() or c == "-")
     clean_name = Path(filename).name
     target = (get_settings().DATA_DIR / "published" / clean_id / clean_name).resolve()
     if not target.exists() or not target.is_file():
         raise HTTPException(status_code=404, detail="Published artifact not found")
-    return FileResponse(path=target, filename=clean_name, media_type="application/octet-stream")
+    mime, _ = mimetypes.guess_type(clean_name)
+    return FileResponse(path=target, filename=clean_name, media_type=mime or "application/octet-stream")
 
 
 # ── Phase 2 & 4: Wide Research, Agent Skills, and Project Persistent Knowledge ──
@@ -988,6 +990,92 @@ def v1_ui_task_export_zip(task_id: str, user_key: str = "guest"):
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="neuro-{task_id}.zip"'},
     )
+
+
+@v1_router.get("/ui/tasks/{task_id}/artifact-html/{filename}")
+def v1_ui_artifact_html_preview(task_id: str, filename: str, user_key: str = "guest"):
+    import html as _h
+    _load_ui_tasks_for_user(user_key)
+    t = _ui_tasks.get(task_id)
+    if not t or t.get("owner") != user_key:
+        raise HTTPException(status_code=404, detail="Task not found")
+    clean_name = Path(filename).name
+    target: Path | None = None
+    for a in t.get("artifacts") or []:
+        if Path(a.get("name", "")).name == clean_name and "/api/artifacts/" in str(a.get("url", "")):
+            parts = str(a["url"]).strip("/").split("/")
+            if len(parts) >= 4:
+                aid = "".join(c for c in parts[2] if c.isalnum() or c == "-")
+                cand = (get_settings().DATA_DIR / "published" / aid / clean_name).resolve()
+                if cand.exists():
+                    target = cand
+                    break
+    if not target:
+        ws_root = (get_settings().WORKSPACES_DIR / user_key / t.get("project", "default")).resolve()
+        for p in ws_root.rglob(clean_name):
+            if p.is_file():
+                target = p
+                break
+    if not target or not target.exists():
+        raise HTTPException(status_code=404, detail="Artifact not found for preview")
+
+    ext = target.suffix.lower()
+    if ext == ".pptx":
+        from pptx import Presentation
+        prs = Presentation(str(target))
+        slides_html = []
+        for idx, slide in enumerate(prs.slides, 1):
+            items = []
+            for shape in slide.shapes:
+                if shape.has_text_frame:
+                    txt = _h.escape(shape.text_frame.text.strip())
+                    if txt:
+                        items.append(f"<p>{txt.replace(chr(10), '<br>')}</p>")
+            slides_html.append(
+                f'<section class="slide"><h3>Slide {idx}</h3>' + "".join(items or ["<p>(visual slide)</p>"]) + "</section>"
+            )
+        doc = (
+            "<!doctype html><html><head><meta charset='utf-8'><style>"
+            "body{font:15px/1.6 system-ui;margin:0;padding:18px;background:#141418;color:#ececf1}"
+            ".slide{background:#1f1f26;border:1px solid #35353b;border-radius:12px;padding:24px;margin-bottom:16px}"
+            "h3{margin:0 0 12px;color:#8b7cff}</style></head><body>"
+            + f"<h2>{_h.escape(clean_name)} ({len(slides_html)} slides)</h2>"
+            + "".join(slides_html)
+            + "</body></html>"
+        )
+        return Response(content=doc, media_type="text/html")
+
+    if ext == ".docx":
+        from docx import Document
+        d = Document(str(target))
+        body = "".join(f"<p>{_h.escape(p.text)}</p>" for p in d.paragraphs if p.text.strip())
+        doc = (
+            "<!doctype html><html><head><meta charset='utf-8'><style>"
+            "body{font:15px/1.65 system-ui;margin:0;padding:24px;background:#141418;color:#ececf1}</style></head><body>"
+            + f"<h2>{_h.escape(clean_name)}</h2>{body}</body></html>"
+        )
+        return Response(content=doc, media_type="text/html")
+
+    if ext == ".xlsx":
+        from openpyxl import load_workbook
+        wb = load_workbook(str(target), data_only=True)
+        out = []
+        for sname in wb.sheetnames[:5]:
+            ws = wb[sname]
+            rows = []
+            for row in ws.iter_rows(values_only=True, max_row=50):
+                cells = "".join(f"<td>{_h.escape(str(c if c is not None else ''))}</td>" for c in row)
+                rows.append(f"<tr>{cells}</tr>")
+            out.append(f"<h3>{_h.escape(sname)}</h3><table>{''.join(rows)}</table>")
+        doc = (
+            "<!doctype html><html><head><meta charset='utf-8'><style>"
+            "body{font:13px/1.5 system-ui;margin:0;padding:18px;background:#141418;color:#ececf1}"
+            "table{border-collapse:collapse;width:100%;margin-bottom:20px}td{border:1px solid #35353b;padding:6px 8px}</style></head><body>"
+            + f"<h2>{_h.escape(clean_name)}</h2>{''.join(out)}</body></html>"
+        )
+        return Response(content=doc, media_type="text/html")
+
+    raise HTTPException(status_code=400, detail=f"Preview not supported for {ext}")
 
 
 @v1_router.get("/ui/tasks/{task_id}/preview")
