@@ -998,6 +998,7 @@ async def _exec_tool(
         port_num = int(m_port.group(1)) if m_port else None
         res_p: dict[str, Any] = {"process_id": pid, "running": proc.poll() is None, "returncode": proc.poll()}
         if port_num and 3001 <= port_num <= 65000:
+            _processes[pid]["preview_port"] = port_num
             res_p["preview_url"] = f"/api/preview/{port_num}/"
             res_p["port"] = port_num
         return res_p, None
@@ -1483,7 +1484,10 @@ async def run_autonomous_agent_stream(
                 await close_browser_session(user_key, browser_holder["sid"])
             except Exception:
                 pass
+        # Keep preview servers alive after the task completes so the user can interact with the live app!
         for pid, info in list(_processes.items()):
+            if info.get("preview_port"):
+                continue
             try:
                 if info["proc"].poll() is None:
                     info["proc"].terminate()

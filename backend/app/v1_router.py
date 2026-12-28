@@ -878,7 +878,7 @@ async def _run_ui_task_bg(tid: str, user_key: str, project_key: str, prompt: str
                 if not any(a.get("name") == fname for a in t["artifacts"]):
                     t["artifacts"].append({"name": fname, "url": furl})
                 if fname.endswith("index.html") and not t.get("previewUrl"):
-                    t["previewUrl"] = f"/api/tasks/{tid}/preview"
+                    t["previewUrl"] = f"/api/tasks/{tid}/preview/"
             elif etype == "artifact":
                 art = ev.get("artifact") or {}
                 aname = art.get("filename", "file")
@@ -942,6 +942,8 @@ def v1_ui_get_task(task_id: str, user_key: str = "guest"):
     t = _ui_tasks.get(task_id)
     if not t or t.get("owner") != user_key:
         raise HTTPException(status_code=404, detail="Task not found")
+    if str(t.get("previewUrl", "")).endswith("/preview"):
+        t["previewUrl"] = t["previewUrl"] + "/"
     return t
 
 
@@ -1095,26 +1097,60 @@ def v1_ui_artifact_html_preview(task_id: str, filename: str, user_key: str = "gu
     raise HTTPException(status_code=400, detail=f"Preview not supported for {ext}")
 
 
-@v1_router.get("/ui/tasks/{task_id}/preview")
-def v1_ui_preview_task_html(task_id: str, user_key: str = "guest"):
+@v1_router.api_route("/ui/tasks/{task_id}/preview", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])
+@v1_router.api_route("/ui/tasks/{task_id}/preview/{subpath:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])
+async def v1_ui_preview_task_html(task_id: str, request: Request, subpath: str = "", user_key: str = "guest"):
+    import mimetypes
+    _load_ui_tasks_for_user(user_key)
     t = _ui_tasks.get(task_id)
     if not t or t.get("owner") != user_key:
         raise HTTPException(status_code=404, detail="Task not found")
+
+    # 1. If the task already has a live port (/api/preview/{port}/), reverse-proxy directly to it
+    prev_url = str(t.get("previewUrl", ""))
+    if prev_url.startswith("/api/preview/"):
+        try:
+            port = int(prev_url.split("/")[3])
+            qs = f"?{request.url.query}" if request.url.query else ""
+            target_url = f"http://127.0.0.1:{port}/{subpath}{qs}"
+            body = await request.body()
+            hdrs = {k: v for k, v in request.headers.items() if k.lower() not in {"host", "content-length", "connection"}}
+            async with _httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
+                resp = await client.request(request.method, target_url, content=body or None, headers=hdrs)
+            rh = {k: v for k, v in resp.headers.items() if k.lower() not in {"content-encoding", "transfer-encoding", "connection"}}
+            return Response(content=resp.content, status_code=resp.status_code, headers=rh)
+        except Exception:
+            pass
+
+    # 2. Serve workspace files (index.html + sibling CSS/JS/images/fonts) with correct MIME types
+    ws_root = (get_settings().WORKSPACES_DIR / user_key / t.get("project", "default")).resolve()
     files = t.get("files") or {}
-    html_doc = files.get("index.html")
-    if not html_doc:
-        for k, v in files.items():
-            if k.endswith(".html"):
-                html_doc = v
-                break
-    if not html_doc:
-        ws_root = get_settings().WORKSPACES_DIR / user_key / t.get("project", "default")
-        idx = ws_root / "index.html"
-        if idx.exists():
-            html_doc = idx.read_text("utf-8", errors="replace")
-    if not html_doc:
-        raise HTTPException(status_code=404, detail="No HTML preview available for this task")
-    return Response(content=html_doc, media_type="text/html")
+
+    # Detect the directory containing index.html (e.g. "frontend/" or "")
+    index_key = next((k for k in files if k.endswith("index.html")), None)
+    if not index_key and ws_root.exists():
+        found = next(ws_root.rglob("index.html"), None)
+        if found:
+            index_key = str(found.relative_to(ws_root)).replace("\\", "/")
+    base_prefix = index_key.rsplit("/", 1)[0] + "/" if index_key and "/" in index_key else ""
+
+    rel = subpath.lstrip("/\\")
+    if not rel:
+        rel = index_key or "index.html"
+    elif base_prefix and not rel.startswith(base_prefix):
+        cand_key = base_prefix + rel
+        if cand_key in files or (ws_root / cand_key).exists():
+            rel = cand_key
+
+    # Serve from disk first (for binary assets like PNG/SVG/fonts), then tracked files dict
+    disk_p = (ws_root / rel).resolve()
+    if ws_root in disk_p.parents and disk_p.exists() and disk_p.is_file():
+        mime, _ = mimetypes.guess_type(disk_p.name)
+        return FileResponse(path=disk_p, media_type=mime or "application/octet-stream")
+    if rel in files:
+        mime, _ = mimetypes.guess_type(rel)
+        return Response(content=files[rel], media_type=mime or "text/plain; charset=utf-8")
+    raise HTTPException(status_code=404, detail=f"Preview asset not found: {rel}")
 
 
 @v1_router.post("/ui/tasks/{task_id}/messages")
