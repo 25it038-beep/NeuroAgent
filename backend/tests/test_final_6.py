@@ -287,3 +287,34 @@ def test_8_data_analysis_design_and_connectors():
         listed = client.get("/api/v1/connectors", headers=h).json()["connectors"]
         assert any(x["id"] == cid and "api_key" not in x for x in listed)
         assert client.delete(f"/api/v1/connectors/{cid}", headers=h).status_code == 200
+
+
+def test_9_my_computer_local_companion():
+    """Verify My Computer local companion: token auth, folder allowlist, sensitive-command approval, and CLI execution."""
+    import sys
+    import threading
+    from http.server import HTTPServer
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "companion"))
+    from neuro_companion import make_handler
+
+    allowed = Path("/tmp/neuro-comp-" + uuid.uuid4().hex[:6])
+    forbidden = Path("/tmp/neuro-comp-forbid-" + uuid.uuid4().hex[:6])
+    allowed.mkdir(parents=True, exist_ok=True)
+    forbidden.mkdir(parents=True, exist_ok=True)
+    port = _free_port()
+    srv = HTTPServer(("127.0.0.1", port), make_handler([allowed], "tok-123456"))
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    try:
+        base = f"http://127.0.0.1:{port}"
+        assert httpx.get(f"{base}/status", headers={"X-Companion-Token": "wrong"}).status_code == 401
+        assert httpx.get(f"{base}/status", headers={"X-Companion-Token": "tok-123456"}).json()["status"] == "online"
+        assert httpx.post(base, headers={"X-Companion-Token": "tok-123456"}, json={"cwd": str(forbidden), "command": "ls"}).status_code == 403
+        assert httpx.post(base, headers={"X-Companion-Token": "tok-123456"}, json={"cwd": str(allowed), "command": "rm -rf foo"}).json()["error"] == "approval_required"
+        ok = httpx.post(base, headers={"X-Companion-Token": "tok-123456"}, json={"cwd": str(allowed), "command": "echo COMP_OK"}).json()
+        assert ok["returncode"] == 0 and "COMP_OK" in ok["stdout"]
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        shutil.rmtree(allowed, ignore_errors=True)
+        shutil.rmtree(forbidden, ignore_errors=True)

@@ -740,3 +740,41 @@ async def v1_preview_proxy(port: int, request: Request, subpath: str = ""):
         return Response(content=resp.content, status_code=resp.status_code, headers=resp_headers)
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Preview app on port {port} unreachable: {exc}")
+
+
+# ── My Computer: Local Companion Registration ──
+
+class CompanionRegReq(BaseModel):
+    endpoint: str = Field(min_length=8, max_length=250)
+    token: str = Field(min_length=6, max_length=200)
+    authorized_dirs: list[str] = Field(default_factory=list)
+
+
+def _companion_file(user_id: str) -> Path:
+    p = (get_settings().DATA_DIR / "companions" / f"{user_id}.json").resolve()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+@v1_router.post("/companion/register")
+def v1_register_companion(body: CompanionRegReq, user: dict = Depends(get_current_user)):
+    if not body.endpoint.startswith(("http://", "https://")):
+        raise HTTPException(status_code=400, detail="Endpoint must start with http:// or https://")
+    cf = _companion_file(str(user["id"]))
+    data = {
+        "endpoint": body.endpoint.rstrip("/"),
+        "token": body.token,
+        "authorized_dirs": body.authorized_dirs[:20],
+        "updated_at": utc_now(),
+    }
+    cf.write_text(json.dumps(data, indent=2), "utf-8")
+    return {"registered": True, "endpoint": data["endpoint"], "authorized_dirs": data["authorized_dirs"]}
+
+
+@v1_router.get("/companion/status")
+def v1_companion_status(user: dict = Depends(get_current_user)):
+    cf = _companion_file(str(user["id"]))
+    if not cf.exists():
+        return {"registered": False, "authorized_dirs": []}
+    data = json.loads(cf.read_text("utf-8"))
+    return {"registered": True, "endpoint": data.get("endpoint"), "authorized_dirs": data.get("authorized_dirs", []), "updated_at": data.get("updated_at")}

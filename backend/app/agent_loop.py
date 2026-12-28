@@ -280,6 +280,22 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "local_companion_execute",
+            "description": "Run a CLI command on the user's paired local computer (My Computer) inside an authorized directory.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "cwd": {"type": "string", "description": "Authorized local folder path"},
+                    "command": {"type": "string"},
+                    "approved": {"type": "boolean"},
+                },
+                "required": ["cwd", "command"],
+            },
+        },
+    },
 ]
 
 
@@ -503,6 +519,21 @@ async def _exec_tool(
                 draw.text((72, 230 + i * 44), f"* {b}", fill=(236, 233, 228))
             img.save(str(out_p), format="PNG")
         return {"asset_written": str(out_p.relative_to(ws_root)).replace("\\", "/"), "bytes": out_p.stat().st_size}, None
+
+    if name == "local_companion_execute":
+        perm.require(Permission.EXECUTE_COMMANDS, ActionCategory.ROUTINE)
+        cf = (get_settings().DATA_DIR / "companions" / f"{user_key}.json").resolve()
+        if not cf.exists():
+            return {"error": "No paired My Computer local companion registered for this user"}, None
+        comp = json.loads(cf.read_text("utf-8"))
+        import httpx as _httpx
+        async with _httpx.AsyncClient(timeout=30.0) as client:
+            r = await client.post(
+                f"{comp['endpoint']}/",
+                headers={"X-Companion-Token": comp["token"]},
+                json={"cwd": str(args["cwd"]), "command": str(args["command"]), "approved": bool(args.get("approved", False))},
+            )
+            return r.json() if r.headers.get("content-type", "").startswith("application/json") else {"status": r.status_code, "text": r.text}, None
 
     if name == "computer_read_file":
         perm.require(Permission.READ_FILES, ActionCategory.ROUTINE)
