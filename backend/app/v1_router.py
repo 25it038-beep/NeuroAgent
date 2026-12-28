@@ -778,3 +778,183 @@ def v1_companion_status(user: dict = Depends(get_current_user)):
         return {"registered": False, "authorized_dirs": []}
     data = json.loads(cf.read_text("utf-8"))
     return {"registered": True, "endpoint": data.get("endpoint"), "authorized_dirs": data.get("authorized_dirs", []), "updated_at": data.get("updated_at")}
+
+
+# ── Unified UI Endpoints (Projects, Background Tasks, Artifacts, Permissions) ──
+
+_ui_tasks: dict[str, dict[str, Any]] = {}
+_ui_bg: dict[str, asyncio.Task] = {}
+
+
+def _ui_projects_file(user_key: str) -> Path:
+    p = (get_settings().DATA_DIR / "ui_projects" / f"{user_key}.json").resolve()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def _ui_settings_file(user_key: str) -> Path:
+    p = (get_settings().DATA_DIR / "ui_settings" / f"{user_key}.json").resolve()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+@v1_router.get("/ui/projects")
+def v1_ui_list_projects(user_key: str = "guest"):
+    pf = _ui_projects_file(user_key)
+    return json.loads(pf.read_text("utf-8")) if pf.exists() else []
+
+
+@v1_router.post("/ui/projects", status_code=201)
+def v1_ui_create_project(body: dict[str, Any], user_key: str = "guest"):
+    name = str(body.get("name", "")).strip()[:80]
+    if not name:
+        raise HTTPException(status_code=400, detail="Project name required")
+    pf = _ui_projects_file(user_key)
+    items = json.loads(pf.read_text("utf-8")) if pf.exists() else []
+    entry = {"id": uuid.uuid4().hex[:10], "name": name, "status": "active"}
+    items.insert(0, entry)
+    pf.write_text(json.dumps(items, indent=2), "utf-8")
+    return entry
+
+
+async def _run_ui_task_bg(tid: str, user_key: str, project_key: str, prompt: str):
+    t = _ui_tasks[tid]
+    try:
+        async for chunk in run_autonomous_agent_stream(prompt=prompt, user_key=user_key, project_key=project_key, mode="agent"):
+            if t.get("status") == "cancelled":
+                break
+            if not chunk.startswith("data:"):
+                continue
+            ev = json.loads(chunk[5:].strip())
+            etype = ev.get("type")
+            if etype == "status":
+                st = str(ev.get("status", "")).lower()
+                t["status"] = "completed" if st == "completed" else ("failed" if st == "failed" else "running")
+                if st == "planning":
+                    t["progress"] = 15
+                elif st == "running":
+                    t["progress"] = max(t.get("progress", 20), 25)
+                elif st == "completed":
+                    t["progress"] = 100
+            elif etype == "message":
+                txt = str(ev.get("text", ""))
+                if txt.startswith("[Step"):
+                    t["events"].append({"type": "tool", "summary": txt, "at": utc_now()})
+                    t["progress"] = min(90, t.get("progress", 25) + 10)
+                else:
+                    t["messages"].append({"role": "assistant", "text": txt})
+            elif etype == "artifact":
+                art = ev.get("artifact") or {}
+                t["artifacts"].append({"name": art.get("filename", "file"), "url": art.get("download_url", "")})
+            elif etype == "preview_url":
+                t["previewUrl"] = ev.get("url", "")
+            elif etype == "screenshot":
+                t["screenshotUrl"] = ev.get("url", "")
+        if t.get("status") == "running":
+            t["status"] = "completed"
+            t["progress"] = 100
+    except asyncio.CancelledError:
+        t["status"] = "cancelled"
+    except Exception as exc:
+        t["status"] = "failed"
+        t["messages"].append({"role": "assistant", "text": f"Error: {exc}"})
+
+
+@v1_router.get("/ui/tasks")
+def v1_ui_list_tasks(user_key: str = "guest"):
+    rows = [
+        {"id": t["id"], "title": t["title"], "project": t["project"], "status": t["status"]}
+        for t in _ui_tasks.values()
+        if t.get("owner") == user_key
+    ]
+    return list(reversed(rows))
+
+
+@v1_router.post("/ui/tasks", status_code=201)
+async def v1_ui_create_task(body: dict[str, Any], user_key: str = "guest"):
+    prompt = str(body.get("prompt", "")).strip()
+    if not prompt:
+        raise HTTPException(status_code=400, detail="Prompt required")
+    proj = str(body.get("project") or "default").strip() or "default"
+    tid = uuid.uuid4().hex[:12]
+    _ui_tasks[tid] = {
+        "id": tid,
+        "owner": user_key,
+        "title": prompt[:72],
+        "project": proj,
+        "status": "running",
+        "progress": 5,
+        "messages": [{"role": "user", "text": prompt}],
+        "events": [],
+        "artifacts": [],
+        "screenshotUrl": "",
+        "previewUrl": "",
+    }
+    _ui_bg[tid] = asyncio.create_task(_run_ui_task_bg(tid, user_key, proj, prompt))
+    return {"id": tid, "title": _ui_tasks[tid]["title"], "status": "running"}
+
+
+@v1_router.get("/ui/tasks/{task_id}")
+def v1_ui_get_task(task_id: str, user_key: str = "guest"):
+    t = _ui_tasks.get(task_id)
+    if not t or t.get("owner") != user_key:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return t
+
+
+@v1_router.post("/ui/tasks/{task_id}/messages")
+async def v1_ui_followup(task_id: str, body: dict[str, Any], user_key: str = "guest"):
+    t = _ui_tasks.get(task_id)
+    if not t or t.get("owner") != user_key:
+        raise HTTPException(status_code=404, detail="Task not found")
+    txt = str(body.get("text", "")).strip()
+    if not txt:
+        raise HTTPException(status_code=400, detail="Message text required")
+    t["messages"].append({"role": "user", "text": txt})
+    t["status"] = "running"
+    _ui_bg[task_id] = asyncio.create_task(_run_ui_task_bg(task_id, user_key, t["project"], txt))
+    return {"ok": True}
+
+
+@v1_router.post("/ui/tasks/{task_id}/cancel")
+def v1_ui_cancel_task(task_id: str, user_key: str = "guest"):
+    t = _ui_tasks.get(task_id)
+    if not t or t.get("owner") != user_key:
+        raise HTTPException(status_code=404, detail="Task not found")
+    t["status"] = "cancelled"
+    bg = _ui_bg.get(task_id)
+    if bg and not bg.done():
+        bg.cancel()
+    return {"status": "cancelled"}
+
+
+@v1_router.get("/ui/artifacts")
+def v1_ui_list_artifacts(user_key: str = "guest"):
+    out = []
+    for t in _ui_tasks.values():
+        if t.get("owner") == user_key:
+            out.extend(t.get("artifacts", []))
+    return out
+
+
+@v1_router.get("/ui/settings")
+def v1_ui_get_settings(user_key: str = "guest"):
+    sf = _ui_settings_file(user_key)
+    default_perms = {
+        "READ_FILES": True,
+        "WRITE_PROJECT_FILES": True,
+        "EXECUTE_COMMANDS": True,
+        "BROWSER_NAVIGATION": True,
+        "INSTALL_DEPENDENCIES": True,
+    }
+    perms = json.loads(sf.read_text("utf-8")) if sf.exists() else default_perms
+    return {"name": "NEURO User", "email": f"{user_key}@hs-ai-solutions", "permissions": perms}
+
+
+@v1_router.put("/ui/settings")
+def v1_ui_update_settings(body: dict[str, Any], user_key: str = "guest"):
+    sf = _ui_settings_file(user_key)
+    cur = v1_ui_get_settings(user_key)["permissions"]
+    cur.update({str(k): bool(v) for k, v in (body.get("permissions") or {}).items()})
+    sf.write_text(json.dumps(cur, indent=2), "utf-8")
+    return {"permissions": cur}

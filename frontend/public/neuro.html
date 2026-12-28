@@ -1,328 +1,226 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>NEURO by HS AI Solutions</title>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;600&display=swap" rel="stylesheet">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NEURO AI</title>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Libre+Caslon+Text&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
 <style>
-:root{--bg:#121117;--panel:#19181f;--line:#2e2b37;--text:#ece9e4;--mute:#9d99a6;--gold:#d8c29a;--violet:#9c8cc4}
-[data-theme=light]{--bg:#f4f3f6;--panel:#fff;--line:#dcd9e2;--text:#1d1b23;--mute:#66626f;--gold:#7d632f;--violet:#62509a}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:14px/1.6 Manrope,system-ui,sans-serif;display:flex;height:100vh}
-button,input,textarea,select{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:8px;padding:7px 12px}
-button{cursor:pointer;transition:border-color .2s,background .2s}button:hover{border-color:var(--gold)}
-:focus-visible{outline:2px solid var(--violet);outline-offset:2px}
-select option{background:var(--panel)}
-nav{width:200px;border-right:1px solid var(--line);padding:20px 12px;display:flex;flex-direction:column;gap:2px}
-nav b{letter-spacing:.3em;font-weight:300;font-size:20px;padding:0 10px}
-nav small{color:var(--mute);padding:0 10px 20px}
-nav button{border-color:transparent;text-align:left;color:var(--mute)}
-nav button.on{color:var(--text);background:var(--panel)}
-main{flex:1;overflow:auto;min-width:0}
-.page{max-width:760px;margin:auto;padding:40px 20px}
-.home{padding-top:12vh;text-align:center}
-h1{font-weight:300;font-size:clamp(30px,5vw,50px);letter-spacing:-.02em;margin:0}
-h2{font-weight:300;font-size:26px}
-p,.mute{color:var(--mute)}
-.composer{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px;text-align:left;margin:30px 0 14px;box-shadow:0 20px 50px #0003}
-.composer:focus-within{border-color:var(--gold)}
-textarea{width:100%;border:0;resize:vertical;outline:0}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.on[data-mode]{border-color:var(--violet);color:var(--violet)}
-.go{margin-left:auto;background:var(--gold);border-color:var(--gold);color:var(--bg);font-weight:600}
-.item{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:12px 0;text-align:left}
-.work{display:flex;height:100%}
-.chat{width:38%;min-width:240px;max-width:70%;resize:horizontal;overflow:auto;display:flex;flex-direction:column;padding:16px;border-right:1px solid var(--line)}
-#log{flex:1;overflow:auto}
-.msg{margin:0 0 14px;white-space:pre-wrap}.msg.u{background:var(--panel);border-radius:12px;padding:10px 14px}
-.env{flex:1;display:flex;flex-direction:column;min-width:0}
-.tabs{display:flex;gap:4px;padding:8px;border-bottom:1px solid var(--line);overflow:auto}
-.tabs button{border-color:transparent}.tabs .on{border-bottom-color:var(--gold)}
-.view{flex:1;overflow:auto;padding:14px}
-.view textarea{height:100%;resize:none;font:13px/1.6 ui-monospace,monospace}
-iframe{width:100%;height:100%;border:0;background:#fff;border-radius:8px}
-.collapsed .chat{display:none}
-@media(max-width:720px){body{flex-direction:column}nav{width:auto;flex-direction:row;overflow:auto;padding:8px;border:0;border-bottom:1px solid var(--line);flex:none}nav small{display:none}nav button{white-space:nowrap}main{min-height:0}.work{flex-direction:column}.chat{width:auto;max-width:none;height:50%;resize:none;border:0}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+:root{color-scheme:dark;--bg:#0c0c0f;--panel:#141418;--raise:#1b1b21;--line:#27272f;--text:#ececf1;--dim:#92929f;--accent:#8b7cff;--ok:#5fd39a;--bad:#ff7b81}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font:14px/1.55 Geist,system-ui,sans-serif;display:flex}
+button,input,textarea,select{font:inherit;color:inherit}
+button{background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer;display:inline-flex;gap:8px;align-items:center;transition:border-color .15s}
+button:hover{border-color:var(--accent)}
+.primary{background:var(--accent);border-color:var(--accent);color:#0c0c0f;font-weight:600}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+svg{width:16px;height:16px;flex:none}
+nav{width:216px;border-right:1px solid var(--line);padding:18px 10px;display:flex;flex-direction:column;gap:2px}
+nav b{font-size:17px;padding:0 10px 20px;letter-spacing:.02em}
+nav a{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:8px;color:var(--dim);text-decoration:none}
+nav a.on,nav a:hover{background:var(--raise);color:var(--text)}
+nav small{margin-top:auto;color:var(--dim);padding:0 10px}
+main{flex:1;min-width:0;overflow:auto;padding:32px}
+.wrap{max-width:1080px;margin:auto}
+h1{font-size:22px;font-weight:600;margin-bottom:20px}
+.home{max-width:720px;margin:12vh auto 0;text-align:center}
+.home h1{font-size:34px;letter-spacing:-.02em}
+.composer{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px;text-align:left}
+.composer:focus-within{border-color:var(--accent)}
+textarea{width:100%;background:none;border:0;outline:0;resize:none}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+input,select{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;max-width:100%}
+.chips{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+.list{border-top:1px solid var(--line)}
+.item{display:flex;justify-content:space-between;gap:12px;padding:14px 4px;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
+a.item:hover{background:var(--panel)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;margin-top:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;text-align:left;display:block}
+.dim{color:var(--dim)}.completed{color:var(--ok)}.failed{color:var(--bad)}.running{color:var(--accent)}
+.state{padding:40px 16px;text-align:center;color:var(--dim)}
+.state button{margin-top:12px}
+.spin{width:20px;height:20px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;margin:auto;animation:s .8s linear infinite}
+@keyframes s{to{transform:rotate(1turn)}}
+.split{display:flex;height:calc(100vh - 64px)}
+.pane{overflow:auto;min-width:0;display:flex;flex-direction:column;gap:12px}
+#left{width:46%}#right{flex:1}
+#grip{width:17px;cursor:col-resize;flex:none;background:linear-gradient(var(--line),var(--line)) center/1px 100% no-repeat}
+.msg.user{align-self:flex-end;background:var(--raise);padding:9px 13px;border-radius:14px;max-width:85%}
+.msg{white-space:pre-wrap;overflow-wrap:anywhere}
+.step{border-left:2px solid var(--line);padding:2px 0 8px 12px}
+.screen{border:1px solid var(--line);border-radius:12px;background:#000;min-height:260px;display:grid;place-items:center}
+.screen img{max-width:100%;display:block}
+iframe{width:100%;min-height:360px;border:1px solid var(--line);border-radius:12px;background:#fff}
+@media(max-width:800px){
+body{flex-direction:column}
+nav{order:2;width:100%;flex-direction:row;overflow-x:auto;border:0;border-top:1px solid var(--line);padding:6px}
+nav b,nav small{display:none}nav a span{display:none}nav a{flex:1;justify-content:center}
+main{padding:18px}.split{flex-direction:column;height:auto;gap:24px}#left,#right{width:100%!important}#grip{display:none}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:28px;margin:36px 0;text-align:left}
-.grid>div{border-top:1px solid var(--line);padding-top:14px}
-.grid h3{font-weight:600;margin:0}
-.grid .pick{border-top:2px solid var(--gold)}
-dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;width:min(440px,92vw)}
-dialog::backdrop{background:#0008}
-dialog input{width:100%;margin-bottom:8px}
-dialog .item{cursor:pointer}
-#toast{position:fixed;right:16px;bottom:16px;background:var(--panel);border:1px solid var(--gold);border-radius:10px;padding:10px 16px}
-#toast:empty{display:none}
+:root{--bg:#1a1a1c;--panel:#222225;--raise:#2c2c31;--line:#35353b}
+nav{width:250px;background:#202023;overflow-y:auto;flex:none}
+nav>*{flex:none}
+nav h4{color:var(--dim);font-weight:500;font-size:13px;padding:16px 10px 4px}
+nav button.x{background:none;border:0;color:var(--dim);padding:8px 10px;gap:10px}
+#recent a{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#recent p{color:var(--dim);padding:0 10px}
+a{color:inherit;text-decoration:none}
+.start{min-height:100%;display:flex;flex-direction:column;max-width:960px;margin:auto}
+.top{font-size:17px;font-weight:500}
+.hero{flex:1;display:flex;flex-direction:column;justify-content:center;text-align:center;padding:32px 0}
+.hero h1{font:400 42px/1.2 'Libre Caslon Text',Georgia,serif;margin-bottom:36px}
+.starters{display:grid;grid-template-columns:repeat(5,1fr);gap:13px}
+.starters button{flex-direction:column;align-items:flex-start;justify-content:space-between;height:142px;border-radius:16px;background:var(--panel);padding:18px 15px;text-align:left}
+.starters svg{width:28px;height:28px}
+.composer{padding:0;border-radius:26px}
+.ctx{display:flex;gap:24px;padding:14px 20px;color:var(--dim)}
+.ctx a,.ctx label,.tools{display:flex;gap:8px;align-items:center}
+.ctx select{border:0;background:var(--panel);padding:0}
+.box{border-top:1px solid var(--line);border-radius:22px;padding:18px;background:#242427}
+.round{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;padding:0}
+#err{min-height:22px}
+@media(max-width:800px){nav{width:100%;background:var(--panel)}nav h4,nav .x{display:none!important}.starters{grid-template-columns:repeat(2,1fr)}.starters button{height:100px}.hero h1{font-size:30px}}
 </style>
 </head>
 <body>
 <nav id="nav"></nav>
-<main id="main"></main>
+<main id="view"></main>
 <script>
 const $=s=>document.querySelector(s);
-const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
-const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
-const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
-let projects=load('neuro-projects',[]),api=load('neuro-api','')||(location.origin+'/api'),files=[],current=null,mode='Plan first',tab='Preview';
-document.documentElement.dataset.theme=load('neuro-theme','dark');
-const persist=()=>save('neuro-projects',projects);
-const PAGES=['Overview','Projects','Activity','Assets & Files','Templates','Integrations','Settings','Help & Support'];
-const IDEAS=['Build a complete SaaS application','Create a professional portfolio website','Research a topic and prepare a detailed report','Analyze a repository and fix its issues','Create a business automation workflow'];
-const btn=(text,fn,cls='')=>el('button',{type:'button',textContent:text,onclick:fn,className:cls});
-const item=(name,sub,...actions)=>el('div',{className:'item'},el('div',{},el('div',{textContent:name}),el('small',{className:'mute',textContent:sub})),el('div',{className:'row'},...actions));
-const download=(name,blob)=>{const a=el('a',{href:URL.createObjectURL(blob),download:name});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const store={get:k=>{try{return localStorage.getItem(k)||''}catch{return''}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
+let api=store.get('neuroApi')||(location.origin+'/api/'),token=store.get('neuroToken'),seq=0,timer,blobs={},draft='';
+const icons=()=>window.lucide&&lucide.createIcons();
+const ic=n=>`<i data-lucide="${n}"></i>`;
+const pages=[['home','Home','house'],['workspace','Workspace','messages-square'],['computer','Computer','monitor'],['projects','Projects','folder'],['artifacts','Artifacts','file-box'],['history','History','history'],['settings','Settings','settings']];
 
-function go(page){
-  $('#nav').replaceChildren(el('b',{textContent:'NEURO'}),el('small',{textContent:'HS AI Solutions'}),...PAGES.map(p=>btn(p,()=>go(p),p===page?'on':'')));
-  const box=el('div',{className:'page'});$('#main').replaceChildren(box);
-  if(page==='Overview')return home(box);
-  box.append(el('h2',{textContent:page}));
-  const empty=t=>box.append(el('p',{textContent:t}));
-  if(page==='Projects'){
-    const q=el('input',{placeholder:'Search projects',ariaLabel:'Search projects'}),list=el('div');
-    const draw=()=>{const found=projects.filter(p=>p.name.toLowerCase().includes(q.value.toLowerCase()));
-      list.replaceChildren(...found.map(p=>item(p.name,`${p.archived?'Archived':p.status}, updated ${new Date(p.at).toLocaleString()}`,
-        btn('Open',()=>open(p)),
-        btn('Rename',()=>{const i=el('input',{value:p.name,ariaLabel:'Project name'});const row=el('div',{className:'row'},i,btn('Save name',()=>{p.name=i.value.trim()||p.name;persist();draw()}));list.prepend(row);i.focus()}),
-        btn('Duplicate',()=>{projects.unshift({...structuredClone(p),id:Date.now(),name:p.name+' copy'});persist();draw()}),
-        btn(p.archived?'Restore':'Archive',()=>{p.archived=!p.archived;persist();draw()}))));
-      if(!found.length)list.append(el('p',{textContent:'No projects found. Start a task from Overview.'}))};
-    q.oninput=draw;box.append(q,list);draw();
-  }else if(page==='Activity'){
-    const all=projects.flatMap(p=>p.log.map(m=>[p.name,m.text]));
-    all.length?all.forEach(([n,t])=>box.append(item(t,n))):empty('No activity yet.');
-  }else if(page==='Assets & Files'){
-    files.length?files.forEach(f=>box.append(item(f.name,Math.ceil(f.size/1024)+' KB',btn('Download',()=>download(f.name,f))))):empty('Attach a file from Overview and it appears here. Files last until you close this page.');
-    empty('Cloud storage is not connected.');
-  }else if(page==='Templates'){
-    IDEAS.forEach(t=>box.append(item(t,'Starting prompt',btn('Use template',()=>{go('Overview');$('#task').value=t}))));
-  }else if(page==='Integrations'){
-    ['GitHub','Deployment','Cloud storage','Web search','Sign-in providers','Secure execution'].forEach(n=>box.append(item(n,'Unavailable. Requires the NEURO server.')));
-  }else if(page==='Settings'){
-    const url=el('input',{value:api,placeholder:'https://your-server.example',ariaLabel:'NEURO server address',size:34});
-    const note=el('p');
-    box.append(el('p',{textContent:'NEURO server address. Do not enter keys or passwords here.'}),el('div',{className:'row'},url,btn('Save address',()=>{api=url.value.trim().replace(/\/$/,'');save('neuro-api',api);note.textContent='Address saved'})),note,
-      item('Appearance','Dark or light',btn('Switch theme',()=>{const d=document.documentElement.dataset;d.theme=d.theme==='dark'?'light':'dark';save('neuro-theme',d.theme)})));
-  }else empty('Describe a task on Overview. To run tasks, add your NEURO server address in Settings. Without it, you can still draft, edit, preview and export files.');
+async function raw(path,opt={}){
+  if(!api)throw Error('No backend connected. Add its address in Settings.');
+  const url=new URL(path,api.replace(/\/?$/,'/'));
+  const h={...opt.headers};
+  if(token&&url.origin===new URL(api).origin)h.Authorization='Bearer '+token;
+  const r=await fetch(url,{...opt,headers:h,credentials:'include'});
+  if(!r.ok)throw Error(`The backend returned ${r.status} for ${url.pathname}`);
+  return r;
 }
+const get=p=>raw(p).then(r=>r.json());
+const send=(p,body,method='POST')=>raw(p,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>r.status===204?{}:r.json());
 
-function home(box){
-  box.classList.add('home');
-  const task=el('textarea',{id:'task',rows:3,placeholder:'What do you want to accomplish?',ariaLabel:'Task'});
-  const chips=el('small',{className:'mute'});
-  const showFiles=()=>chips.textContent=files.map(f=>f.name).join(', ');
-  const pick=el('input',{type:'file',multiple:true,hidden:true,onchange:e=>{files.push(...e.target.files);showFiles()}});
-  const modes=['Research','Plan first','Build'].map(m=>{const b=btn(m,()=>{mode=m;modes.forEach(x=>x.classList.toggle('on',x===b))},m===mode?'on':'');b.dataset.mode=m;return b});
-  const level=el('select',{ariaLabel:'Capability'},...['Balanced','Fast','Deep reasoning'].map(t=>el('option',{textContent:t})));
-  const submit=()=>{const text=task.value.trim();if(!text)return task.focus();
-    const p={id:Date.now(),name:text.slice(0,48),at:Date.now(),status:'Pending',mode,level:level.value,log:[{who:'u',text}],files:{'index.html':''}};
-    projects.unshift(p);persist();open(p);run(p,text)};
-  task.onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey))submit()};
-  box.append(el('h1',{textContent:'Imagine it. NEURO builds it.'}),el('p',{textContent:'Your intelligent workspace for ideas, research, software and execution.'}),
-    el('div',{className:'composer'},task,chips,el('div',{className:'row'},btn('Attach files',()=>pick.click()),pick,...modes,level,btn('Start task',submit,'go'))),
-    el('div',{className:'row'},...IDEAS.map(t=>btn(t,()=>{task.value=t;task.focus()}))));
-  showFiles();
-  const recent=projects.filter(p=>!p.archived).slice(0,4);
-  if(recent.length)box.append(el('h2',{textContent:'Recent projects'}),...recent.map(p=>item(p.name,p.status,btn('Open',()=>open(p)))));
+const empty=t=>`<div class="state">${t}</div>`;
+function fail(el,e,retry){el.innerHTML=`<div class="state"><p class="failed">${esc(e.message)}</p><button>Try again</button></div>`;el.querySelector('button').onclick=retry}
+async function load(el,path,draw){
+  const n=seq;el.innerHTML='<div class="state"><div class="spin" role="status" aria-label="Loading"></div></div>';
+  try{const d=await get(path);if(n===seq){draw(d);icons()}}catch(e){if(n===seq)fail(el,e,()=>load(el,path,draw))}
 }
+const taskRows=a=>a.map(t=>`<a class="item" href="#workspace-${encodeURIComponent(t.id)}"><span>${esc(t.title)}<br><span class="dim">${esc(t.project)}</span></span><span class="${esc(t.status)}">${esc(t.status)}</span></a>`).join('');
 
-function open(p){
-  current=p;
-  const work=el('div',{className:'work'}),view=el('div',{className:'view'}),tabs=el('div',{className:'tabs'});
-  const input=el('input',{placeholder:'Follow-up instruction',ariaLabel:'Follow-up instruction'});
-  const send=()=>{const t=input.value.trim();if(!t)return;input.value='';add(p,'u',t);run(p,t)};
-  input.onkeydown=e=>{if(e.key==='Enter')send()};
-  let activeFile=Object.keys(p.files)[0]||'index.html';
-  let termOut='';let bSess=null;
-  const exportFmt=async fmt=>{
-    toast('Generating '+fmt.toUpperCase()+'...');
-    try{
-      const r=await fetch((api||'/api')+'/export',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({title:p.name,format:fmt,files:p.files,logs:p.log.map(m=>m.text)})});
-      if(!r.ok)throw Error('Export failed ('+r.status+')');
-      const blob=await r.blob();
-      download((p.name.replace(/[^a-zA-Z0-9_-]+/g,'-')||'neuro')+'.'+fmt,blob);
-      toast('Downloaded '+fmt.toUpperCase());
-    }catch(e){toast(e.message)}
-  };
-  const show=name=>{tab=name;
-    [...tabs.children].forEach(b=>b.classList.toggle('on',b.textContent===name));
-    if(name==='Preview'){
-      if(p.previewUrl){
-        const f=el('iframe',{title:'Live App Preview',src:p.previewUrl,style:'flex:1;width:100%;border:0;background:#fff;border-radius:8px'});
-        const bar=el('div',{className:'row',style:'margin-bottom:8px'},el('small',{className:'mute',textContent:'Live VM App: '+p.previewUrl}),btn('Refresh',()=>{f.src=p.previewUrl}),btn('Open Tab',()=>window.open(p.previewUrl,'_blank'),'go'));
-        view.replaceChildren(el('div',{style:'display:flex;flex-direction:column;height:100%'},bar,f));
-      }else{
-        const f=el('iframe',{title:'Preview'});f.sandbox='allow-scripts';f.srcdoc=p.files['index.html']||'<p style="font-family:sans-serif">Nothing to preview yet. Ask NEURO to build an app or add HTML in the Code tab.</p>';view.replaceChildren(f);
-      }
-    }
-    else if(name==='Code'){
-      const names=Object.keys(p.files);if(!names.includes(activeFile))activeFile=names[0]||'index.html';
-      const sel=el('select',{onchange:e=>{activeFile=e.target.value;show('Code')}},...names.map(n=>el('option',{value:n,textContent:n,selected:n===activeFile})));
-      const ed=el('textarea',{value:p.files[activeFile]||'',placeholder:'Write or paste code',ariaLabel:activeFile,oninput:e=>{p.files[activeFile]=e.target.value;p.at=Date.now();persist()}});
-      view.replaceChildren(el('div',{className:'row',style:'margin-bottom:8px'},el('small',{className:'mute',textContent:'File:'}),sel),ed);
-    }
-    else if(name==='Files'){
-      const bar=el('div',{className:'row',style:'margin-bottom:14px'},el('small',{className:'mute',textContent:'Export project:'}),...['zip','pptx','pdf','docx','xlsx'].map(f=>btn(f.toUpperCase(),()=>exportFmt(f))));
-      view.replaceChildren(bar,...Object.entries(p.files).map(([n,c])=>item(n,c.length+' characters',btn('Download',()=>download(n.split('/').pop(),new Blob([c]))))));
-    }
-    else if(name==='Terminal'){
-      const cmd=el('input',{value:'python3 --version && ls -la',placeholder:'Run command in isolated sandbox...',style:'flex:1'});
-      const pre=el('pre',{textContent:termOut||'Ready. Commands run inside an isolated Docker sandbox.',style:'margin-top:12px;white-space:pre-wrap;font:12px/1.5 ui-monospace,monospace'});
-      const runCmd=async()=>{pre.textContent='Running...';
-        try{const r=await fetch((api||'/api')+'/worker/execute',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({project_key:String(p.id),command:cmd.value,files:p.files})});
-          const d=await r.json();if(!r.ok)throw Error(d.detail||'Error');
-          termOut=`[exit ${d.returncode}]\n${d.stdout||''}${d.stderr?'\nSTDERR:\n'+d.stderr:''}`;pre.textContent=termOut;
-        }catch(e){pre.textContent='Error: '+e.message}};
-      view.replaceChildren(el('div',{className:'row'},cmd,btn('Run',runCmd,'go')),pre);
-    }
-    else if(name==='Browser'){
-      const u=el('input',{value:bSess?.url||'https://example.com',placeholder:'https://...',style:'flex:1'});
-      const box=el('div',{style:'margin-top:12px'});
-      if(bSess?.screenshot_b64)box.append(el('img',{src:'data:image/png;base64,'+bSess.screenshot_b64,style:'width:100%;border-radius:8px;border:1px solid var(--line)'}));
-      const nav=async()=>{box.textContent='Loading browser...';
-        try{const r=await fetch((api||'/api')+'/worker/browser',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({session_id:bSess?.session_id,action:'navigate',url:u.value})});
-          const d=await r.json();if(!r.ok)throw Error(d.detail||'Error');bSess=d;show('Browser');
-        }catch(e){box.textContent='Error: '+e.message}};
-      view.replaceChildren(el('div',{className:'row'},u,btn(bSess?'Navigate':'Launch Browser',nav,'go')),box);
-    }
-    else if(name==='Logs')view.replaceChildren(...p.log.map(m=>el('div',{textContent:m.text})));
-  };
-  ['Preview','Code','Files','Terminal','Browser','Logs'].forEach(n=>tabs.append(btn(n,()=>show(n))));
-  tabs.append(btn('Toggle chat',()=>work.classList.toggle('collapsed')));
-  work.append(el('section',{className:'chat'},el('div',{className:'row'},btn('Back',()=>go('Overview')),el('small',{id:'status',className:'mute'}),btn('Stop',()=>{if(p.abort){p.abort.abort();p.status='Cancelled';add(p,'n','Stopped by user.');paint(p)}})),el('div',{id:'log'}),el('div',{className:'row'},input,btn('Send',send))),el('section',{className:'env'},tabs,view));
-  $('#main').replaceChildren(work);
-  p.showFile=f=>{activeFile=f;show('Code')};work.refresh=()=>show(tab);
-  paint(p);show(p.mode==='Build'?'Code':'Preview');
+function composer(el,project){
+  el.innerHTML=`<div class="composer"><div class="ctx"><a href="#settings">${ic(api?'cloud':'cloud-off')}${api?'Cloud':'Not connected'}</a><label>${ic('folder')}<select id="proj" aria-label="Choose project"><option value="">Choose project</option></select></label></div><div class="box"><textarea id="prompt" rows="3" aria-label="Task" placeholder="Assign a task to NEURO"></textarea><div class="row"><span class="tools"><button class="round" id="add" title="Add a text file" aria-label="Add a text file">${ic('plus')}</button><a class="round" href="#settings" title="Connection and permissions" aria-label="Connection and permissions">${ic('plug')}</a></span><span class="tools"><button class="round" id="mic" title="Dictate" aria-label="Dictate">${ic('mic')}</button><button class="round primary" id="go" title="Start task" aria-label="Start task">${ic('arrow-up')}</button></span></div></div><input type="file" id="file" hidden accept=".txt,.md,.csv,.json,.html,.js,.py"></div><p id="err" class="failed" role="alert"></p>`;
+  const p=$('#prompt'),err=$('#err'),sel=$('#proj');
+  p.value=draft;p.oninput=()=>draft=p.value;
+  if(api)get('projects').then(a=>{a.forEach(x=>sel.add(new Option(x.name,x.id)));if(project)sel.value=project}).catch(e=>err.textContent=e.message);
+  $('#add').onclick=()=>$('#file').click();
+  $('#file').onchange=async e=>{const f=e.target.files[0];if(!f)return;if(f.size>100000)return err.textContent='Choose a text file under 100 KB.';p.value=draft=p.value+`\n\n--- ${f.name} ---\n`+await f.text()};
+  $('#mic').onclick=()=>{const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return err.textContent='This browser does not support dictation.';const r=new R();r.onresult=e=>{p.value=draft=(p.value+' '+e.results[0][0].transcript).trim()};r.onerror=e=>err.textContent='Dictation failed: '+e.error;r.start()};
+  const go=async()=>{if(!p.value.trim())return p.focus();$('#go').disabled=true;err.textContent='';
+    try{const t=await send('tasks',{prompt:p.value.trim(),project:sel.value||project});draft='';location.hash='workspace-'+encodeURIComponent(t.id)}
+    catch(e){err.textContent=e.message;$('#go').disabled=false}};
+  $('#go').onclick=go;p.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();go()}};
 }
-function paint(p){if(current!==p||!$('#log'))return;
-  $('#status').textContent=`${p.status}. ${p.mode}, ${p.level}`;
-  $('#log').replaceChildren(...p.log.map(m=>el('div',{className:'msg '+m.who,textContent:m.text})));
-  if(p.approval)$('#log').append(el('div',{className:'row'},btn('Approve',()=>answer(p,true)),btn('Decline',()=>answer(p,false))));
-  $('#log').scrollTop=1e9}
-function add(p,who,text){p.log.push({who,text});p.at=Date.now();persist();paint(p)}
+const starters={website:['app-window','Build a website','#6ea8ff','Build a website for '],slides:['presentation','Create slides','#ff8f8f','Create slides about '],research:['telescope','Research a topic','#6fd58c','Research this topic: '],video:['circle-play','Make a video','#f2c65a','Make a video about ']};
+function start(k){draft=starters[k][3];location.hash==='#home'?route():location.hash='home'}
 
-// Server contract: POST {api}/tasks returns lines of "data: {json}".
-// Events: message{text}, status{status}, file{name,content}, approval{id,text}
-async function run(p,prompt){
-  if(!api){p.status='Pending';return add(p,'n','NEURO is not connected, so this task has not run. Add your server address in Settings, then send it again.')}
-  p.status='Running';p.abort=new AbortController();paint(p);
-  try{
-    const body=new FormData();body.append('task',JSON.stringify({id:p.id,prompt,mode:p.mode,level:p.level,files:p.files}));files.forEach(f=>body.append('uploads',f));
-    const res=await fetch(api+'/tasks',{method:'POST',body,credentials:'include',signal:p.abort.signal});
-    if(!res.ok)throw Error('Server returned '+res.status);
-    const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();let buf='';
-    for(;;){const{value,done}=await reader.read();if(done)break;
-      const lines=(buf+=value).split('\n');buf=lines.pop();
-      for(const l of lines)if(l.startsWith('data:'))handle(p,JSON.parse(l.slice(5)))}
-    if(p.status==='Running')p.status='Completed';
-  }catch(e){p.status='Failed';add(p,'n','The task failed. '+e.message+'. Check the server address and try again.')}
-  persist();paint(p);if(current===p)$('.work')?.refresh();
-}
-function handle(p,e){
-  if(e.type==='message')add(p,'n',e.text);
-  if(e.type==='status'){p.status=e.status;paint(p)}
-  if(e.type==='file'){p.files[e.name]=e.content;persist();if(current===p&&p.showFile)p.showFile(e.name)}
-  if(e.type==='preview_url'){p.previewUrl=e.url;persist();if(current===p)$('.work')?.refresh()}
-  if(e.type==='artifact'){p.artifacts=p.artifacts||[];p.artifacts.push(e.artifact);persist();$('#log')?.append(el('div',{className:'row',style:'margin:8px 0'},btn('Download '+e.artifact.filename+' ('+e.artifact.size_bytes+' B)',()=>window.open(e.artifact.download_url,'_blank'),'go')))}
-  if(e.type==='approval'){p.status='Awaiting approval';p.approval=e.id;add(p,'n',e.text)}
-}
-async function answer(p,ok){
-  try{const r=await fetch(api+'/approvals/'+encodeURIComponent(p.approval),{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',body:JSON.stringify({approved:ok})});
-    if(!r.ok)throw 0;delete p.approval;persist();paint(p)}
-  catch{add(p,'n','Your answer was not sent. Try again.')}
-}
-go('Overview');
-</script>
-
-<dialog id="dlg" aria-label="Dialog"></dialog><div id="toast" role="status"></div>
-<script>
-let timer;
-const toast=t=>{$('#toast').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',2500)};
-const dlg=$('#dlg');
-const modal=(...kids)=>{dlg.replaceChildren(...kids,btn('Close',()=>dlg.close()));if(!dlg.open)dlg.showModal()};
-
-const shell=(title,body)=>`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>body{font:16px/1.6 system-ui;margin:0;padding:8vw;background:#14131a;color:#eee}h1{font-weight:300;font-size:42px}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:20px}div{border-top:1px solid #554;padding-top:10px}button,input{font:inherit;padding:10px 16px;margin:4px;border-radius:8px;border:1px solid #887}</style>${body}`;
-const KITS={
- 'Portfolio website':shell('Portfolio','<h1>Your name</h1><p>One line about what you do.</p><section><div><h3>Project one</h3><p>What it solves.</p></div><div><h3>Project two</h3><p>What it solves.</p></div></section>'),
- 'Product landing page':shell('Product','<h1>Say what your product does</h1><p>Who it is for and why it helps.</p><button>Get started</button><section><div><h3>Benefit one</h3></div><div><h3>Benefit two</h3></div><div><h3>Benefit three</h3></div></section>'),
- 'Task tracker':shell('Tasks','<h1>Tasks</h1><input id="i" placeholder="New task"><button id="b">Add task</button><ul id="l"></ul><script>b.onclick=()=>{if(!i.value)return;const li=document.createElement("li");li.textContent=i.value;li.onclick=()=>li.remove();l.append(li);i.value=""}<\/script>')
+const views={
+home(v){
+  v.innerHTML=`<div class="start"><div class="top">NEURO AI</div><div class="hero"><h1>What can I do for you?</h1><div class="starters">${Object.entries(starters).map(([k,[i,l,c]])=>`<button data-s="${k}"><span style="color:${c}">${ic(i)}</span>${l}</button>`).join('')}<button id="more-s"><span>${ic('ellipsis')}</span>Explore more</button></div></div><div id="c"></div></div>`;
+  composer($('#c'));
+  v.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>start(b.dataset.s));
+  $('#more-s').onclick=()=>{draft='Analyse this data: ';route()};
+},
+projects(v){
+  v.innerHTML=`<div class="wrap"><h1>Projects</h1><form class="row" style="justify-content:flex-start"><input id="name" required aria-label="Project name" placeholder="Project name"><button class="primary">${ic('plus')}Create project</button><span id="err" class="failed"></span></form><div id="list"></div></div>`;
+  v.querySelector('form').onsubmit=async e=>{e.preventDefault();try{await send('projects',{name:$('#name').value});route()}catch(x){$('#err').textContent=x.message}};
+  load($('#list'),'projects',a=>{$('#list').innerHTML=a.length?`<div class="grid">${a.map((p,i)=>`<button class="card" data-i="${i}"><b>${esc(p.name)}</b><p class="dim">${esc(p.status)}</p><p class="dim">New task in this project</p></button>`).join('')}</div>`:empty('No projects yet. Name one above to create it.');
+    $('#list').querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const p=a[b.dataset.i];v.innerHTML=`<div class="home"><h1>${esc(p.name)}</h1><div id="c"></div></div>`;composer($('#c'),p.id);icons()})});
+},
+history(v){
+  v.innerHTML='<div class="wrap"><h1>History</h1><input id="q" aria-label="Search tasks" placeholder="Search tasks"><div id="list" class="list"></div></div>';
+  load($('#list'),'tasks',a=>{const draw=()=>{const f=a.filter(t=>String(t.title).toLowerCase().includes($('#q').value.toLowerCase()));$('#list').innerHTML=f.length?taskRows(f):empty('No matching tasks.')};$('#q').oninput=draw;draw()});
+},
+artifacts(v){
+  v.innerHTML='<div class="wrap"><h1>Artifacts</h1><div id="list"></div><div id="preview"></div></div>';
+  load($('#list'),'artifacts',a=>files($('#list'),$('#preview'),a));
+},
+settings(v){
+  v.innerHTML=`<div class="wrap" style="max-width:560px"><h1>Settings</h1><form id="conn"><p><label>Backend address<br><input id="api" type="url" required style="width:100%" placeholder="http://localhost:8000" value="${esc(api)}"></label></p><p><label>Access token (stored in this browser)<br><input id="tok" type="password" style="width:100%" value="${esc(token)}"></label></p><button class="primary">Save connection</button></form><h1 style="margin-top:32px">Account and agent permissions</h1><div id="perm"></div></div>`;
+  $('#conn').onsubmit=e=>{e.preventDefault();api=$('#api').value.trim();token=$('#tok').value.trim();store.set('neuroApi',api);store.set('neuroToken',token);route()};
+  load($('#perm'),'settings',s=>{const el=$('#perm'),p=s.permissions||{};
+    el.innerHTML=`<p class="dim">${esc(s.name)} ${esc(s.email)}</p><div class="list">${Object.keys(p).map(k=>`<label class="item">${esc(k)}<input type="checkbox" data-k="${esc(k)}" ${p[k]?'checked':''}></label>`).join('')||empty('The backend reports no permissions.')}</div><p id="msg" role="status"></p>`;
+    el.querySelectorAll('[data-k]').forEach(c=>c.onchange=async()=>{try{await send('settings',{permissions:{[c.dataset.k]:c.checked}},'PUT');$('#msg').textContent='Saved';}catch(x){c.checked=!c.checked;$('#msg').textContent=x.message}})});
+},
+workspace:(v,id)=>task(v,id,false),
+computer:(v,id)=>task(v,id,true)
 };
-const useKit=name=>{const p={id:Date.now(),name,at:Date.now(),status:'Draft',mode:'Build',level:'Balanced',log:[{who:'n',text:'Created from the '+name+' template. Edit it in the Code tab.'}],files:{'index.html':KITS[name]}};projects.unshift(p);persist();open(p);toast('Project created')};
 
-let authUser=null;
-async function checkSession(){
-  try{
-    const r=await fetch((api||'/api')+'/auth/session',{credentials:'include'});
-    if(r.ok){const d=await r.json();if(d.authenticated)authUser=d.user;}
-  }catch{}
+function files(list,preview,a){
+  list.innerHTML=a?.length?`<div class="grid">${a.map((f,i)=>`<button class="card" data-i="${i}">${ic('file')} ${esc(f.name)}</button>`).join('')}</div>`:empty('Files NEURO creates will appear here.');
+  list.querySelectorAll('[data-i]').forEach(b=>b.onclick=async()=>{const f=a[b.dataset.i];preview.innerHTML=empty('Loading preview');
+    try{const blob=await (await raw(f.url)).blob(),u=URL.createObjectURL(blob);
+      const body=/^image\//.test(blob.type)?`<img src="${u}" alt="${esc(f.name)}" style="max-width:100%">`:/^text\/|json/.test(blob.type)?'<iframe sandbox title="Preview"></iframe>':empty('No preview for this file type.');
+      preview.innerHTML=`<div class="row" style="margin:16px 0 8px"><b>${esc(f.name)}</b><span><a href="${u}" download="${esc(f.name)}"><button>Download</button></a> <button id="edit">Request a change</button></span></div>${body}`;
+      const fr=preview.querySelector('iframe');if(fr){const t=await blob.text();fr.srcdoc=blob.type==='text/html'?t:`<pre>${esc(t)}</pre>`}
+      preview.querySelector('#edit').onclick=()=>{draft=`In the file "${f.name}", change `;location.hash='home'};
+    }catch(e){preview.innerHTML=`<p class="failed">${esc(e.message)}</p>`}});
+  icons();
 }
-checkSession().then(()=>{if(authUser)toast('Signed in as '+authUser.name)});
 
-function account(){
-  if(authUser){
-    modal(
-      el('h2',{textContent:'Account'}),
-      el('p',{textContent:authUser.name+' ('+authUser.email+') via '+authUser.provider}),
-      btn('Sign out',async()=>{
-        await fetch((api||'/api')+'/auth/logout',{method:'POST',credentials:'include'});
-        authUser=null;dlg.close();go('Overview');toast('Signed out');
-      },'go')
-    );
-    return;
+async function task(v,id,solo){
+  const n=seq;
+  if(!id){v.innerHTML=`<div class="wrap"><h1>${solo?'Computer':'Workspace'}</h1><p class="dim">Pick a task to open.</p><div id="list" class="list"></div></div>`;
+    return load($('#list'),'tasks',a=>$('#list').innerHTML=a.length?(solo?taskRows(a).replaceAll('#workspace-','#computer-'):taskRows(a)):empty('No tasks yet. Start one from Home.'))}
+  const comp='<div class="row"><b>NEURO’s computer</b><span id="shot-state" class="dim"></span></div><div class="screen"><span class="dim">Waiting for a screen from the backend</span></div><div id="live-app"></div><div id="files"></div><div id="preview"></div>';
+  v.innerHTML=solo?`<div class="wrap pane">${comp}</div>`:`<div class="split"><section class="pane" id="left"><div class="row"><b id="title">Loading task</b><span id="status"></span></div><div id="chat" class="pane" style="overflow:visible"></div><form class="row" style="margin-top:auto"><input id="more" aria-label="Follow-up" placeholder="Send a follow-up" style="flex:1"><button class="primary">Send</button><button type="button" id="stop">Stop</button></form><span id="err" class="failed" role="alert"></span></section><div id="grip" role="separator" tabindex="0" aria-label="Resize panels"></div><section class="pane" id="right">${comp}</section></div>`;
+  if(!solo){
+    const left=$('#left'),grip=$('#grip'),size=x=>left.style.width=Math.min(70,Math.max(30,x))+'%';
+    grip.onpointerdown=e=>{grip.setPointerCapture(e.pointerId);grip.onpointermove=m=>{const r=grip.parentElement.getBoundingClientRect();size((m.clientX-r.left)/r.width*100)};grip.onpointerup=()=>grip.onpointermove=null};
+    grip.onkeydown=e=>{const d={ArrowLeft:-3,ArrowRight:3}[e.key];if(d)size(left.offsetWidth/grip.parentElement.offsetWidth*100+d)};
+    const base='tasks/'+encodeURIComponent(id),act=async(p,b)=>{try{await send(base+p,b);$('#err').textContent='';return true}catch(e){$('#err').textContent=e.message}};
+    v.querySelector('form').onsubmit=async e=>{e.preventDefault();const i=$('#more');if(i.value.trim()&&await act('/messages',{text:i.value.trim()}))i.value=''};
+    $('#stop').onclick=()=>act('/cancel',{});
   }
-  modal(
-    el('h2',{textContent:'Sign in to NEURO'}),
-    el('p',{textContent:'Sign in with Google, GitHub, or Email via Clerk.'}),
-    el('div',{className:'row'},
-      btn('Sign in',()=>{location.href='/sign-in'},'go'),
-      btn('Create account',()=>{location.href='/sign-up'})
-    )
-  );
+  let shot='',sig='',liveApp='';
+  const tick=async()=>{
+    try{
+      const t=await get('tasks/'+encodeURIComponent(id));if(n!==seq)return;
+      if(!solo){$('#title').textContent=t.title;$('#status').textContent=t.status+(t.progress!=null?`, ${t.progress}%`:'');$('#status').className=t.status;
+        const html=(t.messages||[]).map(m=>`<div class="msg ${m.role==='user'?'user':''}">${esc(m.text)}</div>`).join('')+((t.events||[]).length?'<b>Actions and reasoning summaries</b>'+t.events.map(e=>`<div class="step">${esc(e.summary)}<div class="dim">${esc(e.type)} ${esc(e.at)}</div></div>`).join(''):empty('No actions reported yet.'));
+        if($('#chat').innerHTML!==html)$('#chat').innerHTML=html}
+      if(t.previewUrl&&t.previewUrl!==liveApp){liveApp=t.previewUrl;$('#live-app').innerHTML=`<div class="row" style="margin:8px 0"><b>Live Full-Stack Preview</b><a href="${esc(liveApp)}" target="_blank"><button>Open Tab</button></a></div><iframe src="${esc(liveApp)}" title="Live Full-Stack Preview"></iframe>`}
+      const s=JSON.stringify(t.artifacts||[]);if(s!==sig){sig=s;files($('#files'),$('#preview'),t.artifacts)}
+      if(t.screenshotUrl){const u=URL.createObjectURL(await (await raw(t.screenshotUrl,{cache:'no-store'})).blob());if(n!==seq)return;URL.revokeObjectURL(shot);shot=u;v.querySelector('.screen').innerHTML=`<img src="${u}" alt="Remote computer screen">`;$('#shot-state').textContent='Updated '+new Date().toLocaleTimeString()}
+      if(!['completed','failed','cancelled'].includes(t.status))timer=setTimeout(tick,2000);
+    }catch(e){if(n!==seq)return;$('#shot-state').textContent=e.message+'. Retrying.';if(!solo)$('#err').textContent=e.message;timer=setTimeout(tick,5000)}
+  };
+  icons();tick();
 }
 
-const cols=rows=>el('div',{className:'grid'},...rows.map(([h,t,extra,cls])=>el('div',{className:cls||''},el('h3',{textContent:h}),el('p',{textContent:t}),...(extra?[extra]:[]))));
-function landing(box){
-  box.classList.add('home');
-  box.append(el('h1',{textContent:'Imagine it. NEURO builds it.'}),el('p',{textContent:'One workspace to plan, research, build and check your work.'}),
-    el('div',{className:'row',style:'justify-content:center'},btn('Open workspace',()=>go('Overview'),'go'),btn('See plans',()=>go('Plans'))),
-    cols([['Plan before building','Review the steps first, and approve anything consequential.'],['Build real files','Edit the code, watch the preview and download it.'],['Keep your projects','Search, duplicate, archive and back them up.']]));
+function route(){
+  seq++;clearTimeout(timer);
+  const [page,...rest]=location.hash.slice(1).split('-'),name=views[page]?page:'home';
+  const link=(k,l,i)=>`<a href="#${k}" class="${k===name?'on':''}" title="${l}" aria-label="${l}">${ic(i)}<span>${l}</span></a>`;
+  $('#nav').innerHTML=`<b>NEURO AI</b>${link('home','New task','square-pen')}${link('artifacts','Library','library')}<h4>My NEURO</h4>${link('workspace','Workspace','messages-square')}${link('computer','Computers','monitor')}${link('history','History','history')}${link('settings','Settings','settings')}<h4 class="x">Explore</h4>${['website','slides','video'].map(k=>`<button class="x" data-s="${k}">${ic(starters[k][0])}${{website:'Websites',slides:'Slides',video:'Video'}[k]}</button>`).join('')}<h4>Projects</h4>${link('projects','New project','folder-plus')}<h4 class="x">Tasks</h4><div id="recent" class="x"></div><small>Powered by HS AI Solutions</small>`;
+  $('#nav').querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>start(b.dataset.s));
+  const n=seq,say=t=>{if(n===seq)$('#recent').innerHTML=t};
+  if(!api)say('<p>Connect a backend to see tasks.</p>');
+  else{say('<p>Loading…</p>');get('tasks').then(a=>say(a.slice(0,6).map(t=>`<a href="#workspace-${encodeURIComponent(t.id)}">${esc(t.title)}</a>`).join('')||'<p>No tasks yet.</p>')).catch(()=>say('<p>Could not load tasks.</p>'))}
+  views[name]($('#view'),rest.length?decodeURIComponent(rest.join('-')):'');
+  icons();
 }
-function plans(box){
-  box.append(el('h2',{textContent:'Plans'}),el('p',{textContent:'Draft plans. Prices are not set and checkout is not connected.'}),
-    cols([['Free','Projects, editor, preview and templates in this browser.',btn('Open workspace',()=>go('Overview'))],
-      ['Pro','Agent runs, research with citations and cloud export.',btn('Create account',()=>account('register'),'go'),'pick'],
-      ['Team','Shared projects, roles and audit logs.',btn('Create account',()=>account('register'))]]));
-}
-
-function backup(){download('neuro-projects.json',new Blob([JSON.stringify(projects)],{type:'application/json'}));toast('Backup downloaded')}
-function restore(){const i=el('input',{type:'file',accept:'.json',onchange:async()=>{
-  try{const d=JSON.parse(await i.files[0].text());
-    const ok=Array.isArray(d)&&d.every(p=>p&&typeof p.name==='string'&&Array.isArray(p.log)&&p.files);
-    if(!ok)throw 0;const have=new Set(projects.map(p=>p.id));const add=d.filter(p=>!have.has(p.id));projects.push(...add);persist();go('Projects');toast(add.length+' projects restored')}
-  catch{toast('That file is not a NEURO backup')}}});i.click()}
-
-function palette(){
-  const q=el('input',{placeholder:'Search pages and projects',ariaLabel:'Search'}),list=el('div');
-  const all=[...PAGES.map(p=>[p,()=>go(p)]),...projects.map(p=>[p.name,()=>open(p)])];
-  const draw=()=>list.replaceChildren(...all.filter(a=>a[0].toLowerCase().includes(q.value.toLowerCase())).slice(0,8).map(([n,f])=>btn(n,()=>{dlg.close();f()},'item')));
-  q.oninput=draw;q.onkeydown=e=>{if(e.key==='Enter')list.firstChild?.click()};draw();modal(q,list);q.focus();
-}
-addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();palette()}});
-
-PAGES.splice(5,0,'Plans');
-const base=go;
-go=function(page){
-  base(page);const box=$('#main .page');
-  $('#nav').append(btn('Search (Ctrl K)',palette),btn(authUser?authUser.name:'Sign in',()=>account()),btn('Product page',()=>go('Welcome')));
-  if(page==='Welcome'){box.replaceChildren();landing(box)}
-  if(page==='Plans'){box.replaceChildren();plans(box)}
-  if(page==='Templates'){box.replaceChildren(el('h2',{textContent:'Templates'}),...Object.keys(KITS).map(n=>item(n,'Working starter you can edit',btn('Use template',()=>useKit(n)))))}
-  if(page==='Projects')box.append(el('div',{className:'row'},btn('Back up projects',backup),btn('Restore backup',restore)));
-  if(page==='Overview'&&!projects.length)box.append(el('h2',{textContent:'Start here'}),item('Try a working template','No server needed',btn('View templates',()=>go('Templates'))),item('Connect your server','Needed for agent tasks and accounts',btn('Open Settings',()=>go('Settings'))));
-};
-go('Welcome');
+addEventListener('hashchange',route);route();
 </script>
 </body>
 </html>
